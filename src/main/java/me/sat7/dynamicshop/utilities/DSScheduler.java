@@ -179,7 +179,7 @@ public final class DSScheduler
         if (player == null || command == null || command.isEmpty())
             return;
         String cmd = command.startsWith("/") ? command.substring(1) : command;
-        runForPlayerNow(player, "player command", () -> player.performCommand(cmd));
+        runForPlayer(player, "player command", () -> player.performCommand(cmd));
     }
 
     // ------------------------------------------------------------------ lifecycle

@@ -495,9 +495,9 @@ public final class DynamicShop extends JavaPlugin implements Listener
         // 명령어 등록 (개별 클레스로 되어있는것들)
         // Folia：玩家指令在玩家的區域執行緒、控制台指令在全域執行緒上執行，
         // 兩者可能同時發生，因此所有指令都在資料鎖內執行。
-        setLockedExecutor("DynamicShop", new Root());
-        setLockedExecutor("shop", new Optional());
-        setLockedExecutor("sell", new Sell());
+        setLockedExecutor("DynamicShop", rootExecutor);
+        setLockedExecutor("shop", shopExecutor);
+        setLockedExecutor("sell", sellExecutor);
 
         // 內部診斷指令（權限 dshop.debug 預設 false）
         org.bukkit.command.PluginCommand debug = getCommand("dsdebug");
@@ -513,6 +513,75 @@ public final class DynamicShop extends JavaPlugin implements Listener
         getCommand("DynamicShop").setTabCompleter(this);
         getCommand("shop").setTabCompleter(this);
         getCommand("sell").setTabCompleter(this);
+    }
+
+    private static final Root rootExecutor = new Root();
+    private static final Optional shopExecutor = new Optional();
+    private static final Sell sellExecutor = new Sell();
+
+    /**
+     * 以玩家身分執行一行指令。
+     * DynamicShop 自己的指令（/ds、/dynamicshop、/shop、/sell）直接呼叫處理器：
+     * Folia 上在指令或 GUI 事件中再派發指令（performCommand / dispatchCommand）會被忽略。
+     * 其他插件的指令延後一個 tick 在玩家的區域執行緒上執行。
+     */
+    public static void RunCommandAs(Player player, String line)
+    {
+        if (player == null || line == null)
+            return;
+        String cmd = line.trim();
+        while (cmd.startsWith("/"))
+            cmd = cmd.substring(1);
+        if (cmd.isEmpty())
+            return;
+
+        String[] parts = cmd.split(" +");
+        String label = parts[0].toLowerCase(Locale.ROOT);
+        if (label.startsWith("dynamicshop:"))
+            label = label.substring("dynamicshop:".length());
+        String[] args = Arrays.copyOfRange(parts, 1, parts.length);
+
+        org.bukkit.command.CommandExecutor executor;
+        String commandName;
+        switch (label)
+        {
+            case "dynamicshop":
+            case "ds":
+                executor = rootExecutor;
+                commandName = "DynamicShop";
+                break;
+            case "shop":
+                executor = shopExecutor;
+                commandName = "shop";
+                break;
+            case "sell":
+                executor = sellExecutor;
+                commandName = "sell";
+                break;
+            default:
+                executor = null;
+                commandName = null;
+        }
+
+        if (executor == null)
+        {
+            DSScheduler.dispatchPlayerCommand(player, cmd);
+            return;
+        }
+
+        org.bukkit.command.PluginCommand pluginCommand = plugin.getCommand(commandName);
+        final String finalLabel = label;
+        DataLock.run(() ->
+        {
+            try
+            {
+                executor.onCommand(player, pluginCommand, finalLabel, args);
+            }
+            catch (Exception e)
+            {
+                plugin.getLogger().log(java.util.logging.Level.SEVERE, "Error while executing /" + finalLabel + " " + String.join(" ", args), e);
+            }
+        });
     }
 
     private void setLockedExecutor(String name, org.bukkit.command.CommandExecutor executor)

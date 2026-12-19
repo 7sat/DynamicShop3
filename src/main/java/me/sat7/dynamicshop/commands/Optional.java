@@ -39,10 +39,10 @@ public class Optional implements CommandExecutor
 
             if (args.length == 0)
             {
-                player.performCommand("DynamicShop shop");
+                DynamicShop.RunCommandAs(player, "DynamicShop shop");
             } else
             {
-                player.performCommand("DynamicShop shop " + args[0]);
+                DynamicShop.RunCommandAs(player, "DynamicShop shop " + args[0]);
             }
         }
 

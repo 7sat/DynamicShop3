@@ -172,7 +172,7 @@ public final class StartPage extends InGameUI
 
                     for (String s : action)
                     {
-                        Bukkit.dispatchCommand(player, s);
+                        DynamicShop.RunCommandAs(player, s);
                     }
                 }
             }
