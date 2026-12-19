@@ -2,8 +2,9 @@ name: DynamicShop
 version: ${project.version}
 main: me.sat7.dynamicshop.DynamicShop
 depend: [Vault]
-softdepend: [PlaceholderAPI, Jobs, LocaleLib, PlayerPoints]
-api-version: 1.16
+softdepend: [PlaceholderAPI, Jobs, PlayerPoints]
+api-version: '1.21'
+folia-supported: true
 authors: [sat7, jpenilla, Multitallented, Chris6ix, KevinDaGame, FlorianKoerner, Kapitowa, LincolnJota, CreamGod45]
 description: Full GUI shop with dynamic prices
 commands:
@@ -14,7 +15,12 @@ commands:
     description: "Open shop menu"
   sell:
     description: "Sell items"
+  dsdebug:
+    description: "DynamicShop internal diagnostics (Folia build). Admin/console only."
 permissions:
+  dshop.debug:
+    description: Internal diagnostic command /dsdebug. Not granted to anyone by default (not even OP).
+    default: false
   dshop.admin.creative:
     description: Allows users to use creative mode commands.
     default: op

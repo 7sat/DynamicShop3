@@ -1,7 +1,6 @@
 package me.sat7.dynamicshop;
 
 import me.clip.placeholderapi.PlaceholderAPI;
-import me.pikamug.localelib.LocaleManager;
 import me.sat7.dynamicshop.commands.CMDManager;
 import me.sat7.dynamicshop.commands.Optional;
 import me.sat7.dynamicshop.commands.Root;
@@ -35,7 +34,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
 import java.util.*;
@@ -79,12 +77,12 @@ public final class DynamicShop extends JavaPlugin implements Listener
 
     public static CustomConfig ccSign = new CustomConfig();
 
-    private BukkitTask periodicRepetitiveTask;
-    private BukkitTask saveLogsTask;
-    private BukkitTask cullLogsTask;
-    private BukkitTask backupTask;
-    private BukkitTask shopSaveTask;
-    private BukkitTask userDataRepetitiveTask;
+    private DSScheduler.Task periodicRepetitiveTask;
+    private DSScheduler.Task saveLogsTask;
+    private DSScheduler.Task cullLogsTask;
+    private DSScheduler.Task backupTask;
+    private DSScheduler.Task shopSaveTask;
+    private DSScheduler.Task userDataRepetitiveTask;
 
     public static boolean updateAvailable = false;
     public static String lastVersion = "";
@@ -92,7 +90,6 @@ public final class DynamicShop extends JavaPlugin implements Listener
 
     public static UIManager uiManager;
 
-    public static final LocaleManager localeManager = new LocaleManager();
     public static boolean isPapiExist;
 
     public static boolean DEBUG_LOG_ENABLED = false;
@@ -151,7 +148,7 @@ public final class DynamicShop extends JavaPlugin implements Listener
         console.sendMessage("---------------------");
 
         console.sendMessage("RotationTaskMap: size: " + RotationUtil.RotationTaskMap.size());
-        for(Map.Entry<String, Integer> entry : RotationUtil.RotationTaskMap.entrySet())
+        for(Map.Entry<String, DSScheduler.Task> entry : RotationUtil.RotationTaskMap.entrySet())
             console.sendMessage(entry.getKey() + ": " + entry.getValue());
 
         console.sendMessage("---------------------");
@@ -178,10 +175,41 @@ public final class DynamicShop extends JavaPlugin implements Listener
         plugin = this;
         console = plugin.getServer().getConsoleSender();
 
+        if (!isFoliaOrPaperSchedulerAvailable())
+        {
+            getLogger().severe("This build of DynamicShop requires Folia/Paper 26.3+ (region schedulers not found). Disabling.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
         SetupVault();
     }
 
+    private static boolean isFoliaOrPaperSchedulerAvailable()
+    {
+        try
+        {
+            Class.forName("io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler");
+            return true;
+        }
+        catch (ClassNotFoundException e)
+        {
+            return false;
+        }
+    }
+
+    private boolean initialized = false;
+
     private void Init()
+    {
+        if (initialized)
+            return;
+        initialized = true;
+
+        DataLock.run(this::InitLocked);
+    }
+
+    private void InitLocked()
     {
         CMDManager.Init();
 
@@ -249,7 +277,7 @@ public final class DynamicShop extends JavaPlugin implements Listener
             setupRspRetryCount++;
             //console.sendMessage(Constants.DYNAMIC_SHOP_PREFIX + " Economy provider not found. Retry... " + setupRspRetryCount + "/3");
 
-            Bukkit.getScheduler().runTaskLater(this, this::SetupRSP, 40L);
+            DSScheduler.runGlobalLater("vault setup", this::SetupRSP, 40L);
         }
     }
 
@@ -275,6 +303,11 @@ public final class DynamicShop extends JavaPlugin implements Listener
 
     private void CheckUpdate()
     {
+        yourVersion = getDescription().getVersion();
+        // Folia 分支版本與 SpigotMC 上的原版版本號不相容，預設不檢查更新（也不會對管理員顯示更新提示）。
+        if (!getConfig().getBoolean("Folia.CheckUpdate", false))
+            return;
+
         new UpdateChecker(this, UpdateChecker.PROJECT_ID).getVersion(version ->
         {
             try
@@ -345,7 +378,7 @@ public final class DynamicShop extends JavaPlugin implements Listener
             {
                 saveLogsTask.cancel();
             }
-            saveLogsTask = Bukkit.getScheduler().runTaskTimerAsynchronously(this, LogUtil::SaveLogToCSV, 0L, (20L * 10L));
+            saveLogsTask = DSScheduler.runAsyncTimer("save logs", LogUtil::SaveLogToCSV, 20L * 10L, 20L * 10L);
         }
     }
 
@@ -357,9 +390,8 @@ public final class DynamicShop extends JavaPlugin implements Listener
             {
                 cullLogsTask.cancel();
             }
-            cullLogsTask = Bukkit.getScheduler().runTaskTimerAsynchronously(
-                    this, LogUtil::cullLogs, 0L, (20L * 60L * (long) ConfigUtil.GetLogCullTimeMinutes())
-            );
+            long period = Math.max(20L * 60L, 20L * 60L * (long) ConfigUtil.GetLogCullTimeMinutes());
+            cullLogsTask = DSScheduler.runAsyncTimer("cull logs", LogUtil::cullLogs, 20L * 30L, period);
         }
     }
 
@@ -368,8 +400,8 @@ public final class DynamicShop extends JavaPlugin implements Listener
         if (userDataRepetitiveTask != null)
             userDataRepetitiveTask.cancel();
 
-        userDataRepetitiveTask = Bukkit.getScheduler().runTaskTimerAsynchronously(
-                this, UserUtil::RepetitiveTask, 0L, 20L * 60L * 60L
+        userDataRepetitiveTask = DSScheduler.runGlobalTimer(
+                "user data", () -> DataLock.run(UserUtil::RepetitiveTask), 20L * 5L, 20L * 60L * 60L
         );
     }
 
@@ -382,7 +414,7 @@ public final class DynamicShop extends JavaPlugin implements Listener
 
         // 1000틱 = 50초 = 마인크래프트 1시간
         // 20틱 = 현실시간 1초
-        periodicRepetitiveTask = Bukkit.getScheduler().runTaskTimer(DynamicShop.plugin, this::RepeatAction, 20, 20); 
+        periodicRepetitiveTask = DSScheduler.runGlobalTimer("periodic", () -> DataLock.run(this::RepeatAction), 20L, 20L);
     }
 
     private int repeatTaskCount = 0;
@@ -404,15 +436,17 @@ public final class DynamicShop extends JavaPlugin implements Listener
 
     public void StartBackupTask()
     {
-        if (!ConfigUtil.GetShopYmlBackup_Enable())
-            return;
-
         if (backupTask != null)
         {
             backupTask.cancel();
+            backupTask = null;
         }
-        long interval = (20L * 60L * (long) ConfigUtil.GetShopYmlBackup_IntervalMinutes());
-        backupTask = Bukkit.getScheduler().runTaskTimer(DynamicShop.plugin, ShopUtil::ShopYMLBackup, interval, interval);
+
+        if (!ConfigUtil.GetShopYmlBackup_Enable())
+            return;
+
+        long interval = Math.max(20L * 60L, 20L * 60L * (long) ConfigUtil.GetShopYmlBackup_IntervalMinutes());
+        backupTask = DSScheduler.runAsyncTimer("shop backup", ShopUtil::ShopYMLBackup, interval, interval);
     }
 
     public void StartShopSaveTask()
@@ -423,7 +457,7 @@ public final class DynamicShop extends JavaPlugin implements Listener
         }
 
         long interval = (20L * 10L);
-        shopSaveTask = Bukkit.getScheduler().runTaskTimer(DynamicShop.plugin, ShopUtil::SaveDirtyShop, interval, interval);
+        shopSaveTask = DSScheduler.runGlobalTimer("save shops", () -> DataLock.run(ShopUtil::SaveDirtyShop), interval, interval);
     }
 
     private void hookIntoJobs()
@@ -459,14 +493,49 @@ public final class DynamicShop extends JavaPlugin implements Listener
     private void initCommands()
     {
         // 명령어 등록 (개별 클레스로 되어있는것들)
-        getCommand("DynamicShop").setExecutor(new Root());
-        getCommand("shop").setExecutor(new Optional());
-        getCommand("sell").setExecutor(new Sell());
+        // Folia：玩家指令在玩家的區域執行緒、控制台指令在全域執行緒上執行，
+        // 兩者可能同時發生，因此所有指令都在資料鎖內執行。
+        setLockedExecutor("DynamicShop", new Root());
+        setLockedExecutor("shop", new Optional());
+        setLockedExecutor("sell", new Sell());
+
+        // 內部診斷指令（權限 dshop.debug 預設 false）
+        org.bukkit.command.PluginCommand debug = getCommand("dsdebug");
+        if (debug != null)
+        {
+            me.sat7.dynamicshop.commands.DebugCommand debugCommand = new me.sat7.dynamicshop.commands.DebugCommand();
+            debug.setExecutor(debugCommand);
+            debug.setTabCompleter(debugCommand);
+            getServer().getPluginManager().registerEvents(debugCommand, this);
+        }
 
         // 자동완성
         getCommand("DynamicShop").setTabCompleter(this);
         getCommand("shop").setTabCompleter(this);
         getCommand("sell").setTabCompleter(this);
+    }
+
+    private void setLockedExecutor(String name, org.bukkit.command.CommandExecutor executor)
+    {
+        org.bukkit.command.PluginCommand command = getCommand(name);
+        if (command == null)
+        {
+            getLogger().warning("Command '" + name + "' is missing from plugin.yml");
+            return;
+        }
+        command.setExecutor((sender, cmd, label, args) -> DataLock.call(() ->
+        {
+            try
+            {
+                return executor.onCommand(sender, cmd, label, args);
+            }
+            catch (Exception e)
+            {
+                getLogger().log(java.util.logging.Level.SEVERE, "Error while executing /" + label + " " + String.join(" ", args), e);
+                sender.sendMessage(dsPrefix(sender) + "§cAn internal error occurred. See console for details.");
+                return true;
+            }
+        }));
     }
 
     private void registerEvents()
@@ -522,19 +591,39 @@ public final class DynamicShop extends JavaPlugin implements Listener
     @Override
     public List<String> onTabComplete(CommandSender sender, Command cmd, String commandLabel, String[] args)
     {
-        return TabCompleteUtil.onTabCompleteBody(this, sender, cmd, args);
+        try
+        {
+            return DataLock.call(() -> TabCompleteUtil.onTabCompleteBody(this, sender, cmd, args));
+        }
+        catch (Exception e)
+        {
+            return java.util.Collections.emptyList();
+        }
     }
 
     @Override
     public void onDisable()
     {
-        if (econ != null)
+        DSScheduler.cancelAll();
+        RotationUtil.RotationTaskMap.clear();
+
+        if (econ != null && initialized)
         {
-            UserUtil.OnPluginDisable();
-            ShopUtil.ForceSaveAllShop();
+            try
+            {
+                DataLock.run(() ->
+                {
+                    LogUtil.SaveLogToCSV();
+                    UserUtil.OnPluginDisable();
+                    ShopUtil.ForceSaveAllShop();
+                });
+            }
+            catch (Throwable t)
+            {
+                getLogger().log(java.util.logging.Level.SEVERE, "Failed to save data on disable", t);
+            }
         }
 
-        Bukkit.getScheduler().cancelTasks(this);
         console.sendMessage(Constants.DYNAMIC_SHOP_PREFIX + " Disabled");
     }
 }

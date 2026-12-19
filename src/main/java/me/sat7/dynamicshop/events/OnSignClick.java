@@ -1,5 +1,6 @@
 package me.sat7.dynamicshop.events;
 
+import me.sat7.dynamicshop.utilities.DataLock;
 import me.sat7.dynamicshop.DynaShopAPI;
 import me.sat7.dynamicshop.DynamicShop;
 import me.sat7.dynamicshop.constants.Constants;
@@ -39,12 +40,21 @@ public class OnSignClick implements Listener
 {
     // 생성
     @EventHandler
-    public void onSignChange(SignChangeEvent e) {
+    public void onSignChange(SignChangeEvent e)
+    {
+        DataLock.run(() -> onSignChange_Locked(e));
+    }
+
+    private void onSignChange_Locked(SignChangeEvent e) {
         if (!e.getPlayer().hasPermission(P_ADMIN_CREATE_SIGN)) return;
 
-        if (e.getLine(0).equalsIgnoreCase("[dshop]")
-                || e.getLine(0).equalsIgnoreCase("[ds]")
-                || e.getLine(0).equalsIgnoreCase("[dynamicshop]")) {
+        String line0 = e.getLine(0) == null ? "" : e.getLine(0);
+        if (e.getLine(1) == null) e.setLine(1, "");
+        if (e.getLine(2) == null) e.setLine(2, "");
+        if (e.getLine(3) == null) e.setLine(3, "");
+        if (line0.equalsIgnoreCase("[dshop]")
+                || line0.equalsIgnoreCase("[ds]")
+                || line0.equalsIgnoreCase("[dynamicshop]")) {
             String signId = CreateID(e.getBlock());
 
             if (e.getLine(1).length() == 0) {
@@ -106,13 +116,21 @@ public class OnSignClick implements Listener
                 e.getBlock().breakNaturally();
                 e.getPlayer().sendMessage(DynamicShop.dsPrefix(e.getPlayer()) + t(e.getPlayer(), "ERR.SIGN_ITEM_INVALID"));
             }
-            DynamicShop.ccSign.save();
+            DynamicShop.ccSign.saveAsync();
         }
     }
 
     // 상호작용
     @EventHandler
     public void onInteract(PlayerInteractEvent e)
+    {
+        if (e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getClickedBlock() == null
+                || !e.getClickedBlock().getType().name().contains("WALL_SIGN"))
+            return;
+        DataLock.run(() -> onInteract_Locked(e));
+    }
+
+    private void onInteract_Locked(PlayerInteractEvent e)
     {
         Player p = e.getPlayer();
 
@@ -161,7 +179,7 @@ public class OnSignClick implements Listener
                         }
 
                         s.update();
-                        DynamicShop.ccSign.save();
+                        DynamicShop.ccSign.saveAsync();
                     } else
                     {
                         return;
@@ -181,8 +199,11 @@ public class OnSignClick implements Listener
                             blockBehind = tempBlock.getRelative(directional.getFacing().getOppositeFace());
                         }
                     }
-                    DynamicShop.ccSign.get().set(signId + ".attached", CreateID(blockBehind));
-                    DynamicShop.ccSign.save();
+                    if (blockBehind != null)
+                    {
+                        DynamicShop.ccSign.get().set(signId + ".attached", CreateID(blockBehind));
+                        DynamicShop.ccSign.saveAsync();
+                    }
                 }
 
                 String shopName = DynamicShop.ccSign.get().getString(signId + ".shop");
@@ -220,7 +241,9 @@ public class OnSignClick implements Listener
 
                     try
                     {
-                        int idx = ShopUtil.findItemFromShop(shopName, new ItemStack(getMaterial(DynamicShop.ccSign.get().getString(signId + ".mat"))));
+                        String matName = DynamicShop.ccSign.get().getString(signId + ".mat");
+                        Material signMat = matName == null ? null : getMaterial(matName);
+                        int idx = signMat == null ? -1 : ShopUtil.findItemFromShop(shopName, new ItemStack(signMat));
 
                         if (idx != -1)
                         {
@@ -246,6 +269,11 @@ public class OnSignClick implements Listener
     @EventHandler
     public void onBlockBreak(BlockBreakEvent e)
     {
+        DataLock.run(() -> onBlockBreak_Locked(e));
+    }
+
+    private void onBlockBreak_Locked(BlockBreakEvent e)
+    {
         Block b = e.getBlock();
         String eventID = CreateID(b);
 
@@ -259,7 +287,7 @@ public class OnSignClick implements Listener
                 } else
                 {
                     DynamicShop.ccSign.get().set(eventID, null);
-                    DynamicShop.ccSign.save();
+                    DynamicShop.ccSign.saveAsync();
                 }
                 break;
             }
@@ -272,7 +300,7 @@ public class OnSignClick implements Listener
                 } else
                 {
                     DynamicShop.ccSign.get().set(s, null);
-                    DynamicShop.ccSign.save();
+                    DynamicShop.ccSign.saveAsync();
                 }
                 break;
             }
@@ -282,6 +310,13 @@ public class OnSignClick implements Listener
     // 상점 표지판이 폭발하는것 방지
     @EventHandler
     public void onEntityExplode(EntityExplodeEvent event)
+    {
+        if (event.blockList().stream().noneMatch(b -> b.getType().name().contains("WALL_SIGN")))
+            return;
+        DataLock.run(() -> onEntityExplode_Locked(event));
+    }
+
+    private void onEntityExplode_Locked(EntityExplodeEvent event)
     {
         List<Block> b = event.blockList();
 
@@ -301,6 +336,11 @@ public class OnSignClick implements Listener
     // 상점 표지판이 불타는것 방지
     @EventHandler
     public void onBlockBurn(BlockBurnEvent e)
+    {
+        DataLock.run(() -> onBlockBurn_Locked(e));
+    }
+
+    private void onBlockBurn_Locked(BlockBurnEvent e)
     {
         ArrayList<Block> signList = new ArrayList<>();
         signList.add(e.getBlock());

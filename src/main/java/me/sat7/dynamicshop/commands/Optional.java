@@ -39,10 +39,10 @@ public class Optional implements CommandExecutor
 
             if (args.length == 0)
             {
-                Bukkit.dispatchCommand(sender, "DynamicShop shop");
+                player.performCommand("DynamicShop shop");
             } else
             {
-                Bukkit.dispatchCommand(sender, "DynamicShop shop " + args[0]);
+                player.performCommand("DynamicShop shop " + args[0]);
             }
         }
 

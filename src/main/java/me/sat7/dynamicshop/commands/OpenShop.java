@@ -60,7 +60,14 @@ public class OpenShop extends DSCMD
 
         if (target != null)
         {
-            DynaShopAPI.openShopGui(target, shopName, 1);
+            final Player finalTarget = target;
+            // 目標玩家可能在其他區域（或由控制台執行），必須切到目標玩家的執行緒開啟 GUI。
+            me.sat7.dynamicshop.utilities.DSScheduler.runForPlayerNow(finalTarget, "open shop",
+                    () -> me.sat7.dynamicshop.utilities.DataLock.run(() -> DynaShopAPI.openShopGui(finalTarget, shopName, 1)));
+        }
+        else
+        {
+            sender.sendMessage(DynamicShop.dsPrefix(player) + t(player, "ERR.PLAYER_NOT_EXIST"));
         }
     }
 }

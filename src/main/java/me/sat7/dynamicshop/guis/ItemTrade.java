@@ -305,7 +305,7 @@ public final class ItemTrade extends InGameUI
         // 플레이어당 거래 제한
         String tradeLimitString = "";
         int tradeIdxInt = Integer.parseInt(tradeIdx);
-        int tradeLimitLeft = UserUtil.GetTradingLimitLeft(player, shopName, tradeIdxInt, HashUtil.GetItemHash(new ItemStack(Material.getMaterial(material))), sell);
+        int tradeLimitLeft = UserUtil.GetTradingLimitLeft(player, shopName, tradeIdxInt, HashUtil.GetItemHash(new ItemStack(me.sat7.dynamicshop.utilities.ItemsUtil.MaterialOr(material, Material.BARRIER))), sell);
         if (tradeLimitLeft != Integer.MAX_VALUE)
         {
             String limitString = sell ? t(player, "TRADE.SALES_LIMIT_PER_PLAYER") : t(player, "TRADE.PURCHASE_LIMIT_PER_PLAYER");
@@ -354,7 +354,7 @@ public final class ItemTrade extends InGameUI
         {
             int amount = Math.min(64, amountArray[i - 1]);
 
-            ItemStack itemStack = new ItemStack(Material.getMaterial(material), amount);
+            ItemStack itemStack = new ItemStack(me.sat7.dynamicshop.utilities.ItemsUtil.MaterialOr(material, Material.BARRIER), amount);
             itemStack.setItemMeta((ItemMeta) shopData.get(tradeIdx + ".itemStack"));
             ItemMeta meta = itemStack.getItemMeta();
 

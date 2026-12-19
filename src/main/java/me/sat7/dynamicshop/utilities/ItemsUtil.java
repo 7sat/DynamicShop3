@@ -88,12 +88,29 @@ public final class ItemsUtil
      */
     public static Material GetMaterialFromShortname(String shortname) {
         Material[] materials = Material.values();
+        if (shortname == null || shortname.isEmpty())
+            return null;
         for (Material material : materials) {
+            if (material.isLegacy() || !material.isItem())
+                continue;
             String materialShortname = StringUtil.getShortenedNameSign(material.name());
             if(materialShortname.equals(shortname)) {
                 return material;
             }
         }
         return null;
+    }
+
+    /** 安全地以名稱取得 Material；名稱為 null、已移除或為舊版名稱時回傳 fallback（避免 NPE）。 */
+    public static Material MaterialOr(String name, Material fallback)
+    {
+        if (name == null || name.isEmpty())
+            return fallback;
+        Material mat = Material.getMaterial(name.toUpperCase(java.util.Locale.ROOT));
+        if (mat == null)
+            mat = Material.matchMaterial(name);
+        if (mat == null || mat.isLegacy() || !mat.isItem())
+            return fallback;
+        return mat;
     }
 }

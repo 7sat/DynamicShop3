@@ -96,7 +96,7 @@ public final class StartPage extends InGameUI
                     tempList.add(t(player, "START_PAGE.ITEM_EDIT_LORE"));
                 }
 
-                ItemStack btn = new ItemStack(Material.getMaterial(cs.getConfigurationSection(s).getString("icon")));
+                ItemStack btn = new ItemStack(me.sat7.dynamicshop.utilities.ItemsUtil.MaterialOr(cs.getConfigurationSection(s).getString("icon"), Material.BARRIER));
                 ItemMeta meta;
 
                 if (cs.contains(s + ".itemStack"))
@@ -112,7 +112,7 @@ public final class StartPage extends InGameUI
                 meta.setDisplayName(name);
                 meta.setLore(tempList);
                 meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
-                meta.addItemFlags(ItemFlag.HIDE_POTION_EFFECTS);
+                meta.addItemFlags(ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
                 btn.setItemMeta(meta);
                 inventory.setItem(idx, btn);
 

@@ -13,10 +13,13 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
-import org.bukkit.scheduler.BukkitTask;
+import io.papermc.paper.event.player.AsyncChatEvent;
+import me.sat7.dynamicshop.utilities.DSScheduler;
+import me.sat7.dynamicshop.utilities.DataLock;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.event.EventPriority;
+import java.util.concurrent.ConcurrentHashMap;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -25,90 +28,130 @@ import static me.sat7.dynamicshop.utilities.MathUtil.Clamp;
 
 public class OnChat implements Listener
 {
+    private static final Map<UUID, DSScheduler.Task> runnableMap = new ConcurrentHashMap<>();
 
-    private static final Map<UUID, Integer> runnableMap = new HashMap<>();
+    private static boolean isWaitingState(String userData)
+    {
+        return userData != null && (userData.contains("waitforPalette")
+                || userData.contains("waitforInput")
+                || userData.contains("waitForTradeUI")
+                || userData.contains("waitforPageDelete")
+                || userData.equals("sellCmd")
+                || userData.equals("buyCmd"));
+    }
+
+    /** 取得 userInteractItem 的 "shop/idx" 資料，格式不正確時回傳 null。 */
+    private static String[] interactData(UUID uuid)
+    {
+        String raw = UserUtil.userInteractItem.get(uuid);
+        if (raw == null)
+            return null;
+        String[] temp = raw.split("/");
+        return temp.length >= 2 ? temp : null;
+    }
 
     public static void WaitForInput(Player player)
     {
-        if (runnableMap.containsKey(player.getUniqueId()))
-        {
-            cancelRunnable(player);
-        }
+        cancelRunnable(player);
 
-        BukkitTask taskID = Bukkit.getScheduler().runTaskLater(DynamicShop.plugin, () ->
+        UUID uuid = player.getUniqueId();
+        DSScheduler.Task task = DSScheduler.runGlobalLater("chat input timeout", () -> DataLock.run(() ->
         {
-            UUID uuid = player.getUniqueId();
+            runnableMap.remove(uuid);
             String userData = UserUtil.userTempData.get(uuid);
+            if (userData == null)
+                return;
 
             if (userData.contains("waitforPalette"))
             {
                 UserUtil.userTempData.put(uuid, "");
                 player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "MESSAGE.SEARCH_CANCELED"));
-            } else if (userData.contains("waitforInput"))
-            {
-                UserUtil.userTempData.put(uuid, "");
-                player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "MESSAGE.INPUT_CANCELED"));
-            } else if (userData.equals("waitforPageDelete") || userData.equals("sellCmd") || userData.equals("buyCmd"))
-            {
-                UserUtil.userTempData.put(uuid, "");
-                player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "MESSAGE.INPUT_CANCELED"));
-            } else if (userData.contains("waitForTradeUI"))
+            } else if (userData.contains("waitforInput")
+                    || userData.equals("waitforPageDelete") || userData.equals("sellCmd") || userData.equals("buyCmd")
+                    || userData.contains("waitForTradeUI"))
             {
                 UserUtil.userTempData.put(uuid, "");
                 player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "MESSAGE.INPUT_CANCELED"));
             }
-
-        }, 600);
-        runnableMap.put(player.getUniqueId(), taskID.getTaskId());
+        }), 600);
+        runnableMap.put(uuid, task);
     }
 
     private static void cancelRunnable(Player player)
     {
-        if (runnableMap.containsKey(player.getUniqueId()))
-        {
-            Bukkit.getScheduler().cancelTask(runnableMap.get(player.getUniqueId()));
-        }
+        DSScheduler.Task task = runnableMap.remove(player.getUniqueId());
+        if (task != null)
+            task.cancel();
     }
 
-    @EventHandler
-    public void onPlayerChat(AsyncPlayerChatEvent e)
+    /**
+     * Paper 的 AsyncChatEvent 在非同步執行緒觸發。這裡只判斷是否要攔截訊息，
+     * 實際處理（改資料、開 GUI）排到該玩家的區域執行緒並在資料鎖內執行。
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerChat(AsyncChatEvent e)
     {
         Player p = e.getPlayer();
         UUID uuid = p.getUniqueId();
 
-        if(!UserUtil.userTempData.containsKey(uuid))
+        String userData = UserUtil.userTempData.get(uuid);
+        if (!isWaitingState(userData))
             return;
 
+        e.setCancelled(true);
+        String message = PlainTextComponentSerializer.plainText().serialize(e.message());
+
+        DSScheduler.runForPlayer(p, "chat input", () -> DataLock.run(() -> HandleInput(p, uuid, message)));
+    }
+
+    private static void HandleInput(Player p, UUID uuid, String message)
+    {
+        try
+        {
+            HandleInputInternal(p, uuid, message);
+        }
+        catch (NumberFormatException | ArrayIndexOutOfBoundsException ex)
+        {
+            UserUtil.userTempData.put(uuid, "");
+            cancelRunnable(p);
+            p.sendMessage(DynamicShop.dsPrefix(p) + t(p, "ERR.WRONG_DATATYPE"));
+        }
+    }
+
+    private static void HandleInputInternal(Player p, UUID uuid, String message)
+    {
         String userData = UserUtil.userTempData.get(uuid);
+        if (userData == null || userData.isEmpty())
+            return;
 
         if (userData.contains("waitforPalette"))
         {
-            e.setCancelled(true);
 
             String s = userData.replace("waitforPalette", "");
             int subType = Integer.parseInt(s);
 
-            String[] userInteractData = UserUtil.userInteractItem.get(p.getUniqueId()).split("/");
+            String[] userInteractData = interactData(uuid);
             UserUtil.userTempData.put(uuid, "");
-            DynaShopAPI.openItemPalette(p, subType, userInteractData[0], Integer.parseInt(userInteractData[1]), 1, e.getMessage());
+            if (userInteractData == null) { cancelRunnable(p); return; }
+            DynaShopAPI.openItemPalette(p, subType, userInteractData[0], Integer.parseInt(userInteractData[1]), 1, message);
             cancelRunnable(p);
         } else if (userData.contains("waitforInput"))
         {
-            e.setCancelled(true);
 
             String s = userData.replace("waitforInput", "");
-            String[] temp = UserUtil.userInteractItem.get(uuid).split("/");
+            String[] temp = interactData(uuid);
+            if (temp == null) { UserUtil.userTempData.put(uuid, ""); cancelRunnable(p); return; }
 
             switch (s)
             {
                 case "btnName":
-                    StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".displayName", "§3" + e.getMessage());
+                    StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".displayName", "§3" + message);
                     break;
                 case "btnLore":
-                    StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".lore", "§f" + e.getMessage());
+                    StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".lore", "§f" + message);
                     break;
                 case "btnAction":
-                    StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".action", ChatColor.stripColor(e.getMessage()));
+                    StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".action", ChatColor.stripColor(message));
                     break;
             }
 
@@ -119,24 +162,23 @@ public class OnChat implements Listener
             cancelRunnable(p);
         } else if (userData.contains("waitForTradeUI"))
         {
-            e.setCancelled(true);
 
-            String[] temp = UserUtil.userInteractItem.get(uuid).split("/");
+            String[] temp = interactData(uuid);
+            CustomConfig shopData = temp == null ? null : ShopUtil.shopConfigFiles.get(temp[0]);
+            if (shopData == null) { UserUtil.userTempData.put(uuid, ""); cancelRunnable(p); return; }
             String shopName = temp[0];
             String tradeIdx = temp[1];
 
-            CustomConfig shopData = ShopUtil.shopConfigFiles.get(shopName);
-
             if (tradeIdx.equals("-1"))
             {
-                shopData.get().set("Options.tradeUI", e.getMessage());
+                shopData.get().set("Options.tradeUI", message);
                 shopData.save();
 
                 DynaShopAPI.openShopSettingGui(p, shopName);
             }
             else
             {
-                shopData.get().set(tradeIdx + ".tradeUI", e.getMessage());
+                shopData.get().set(tradeIdx + ".tradeUI", message);
                 shopData.save();
 
                 DynaShopAPI.openItemTradeGui(p, shopName, tradeIdx);
@@ -146,11 +188,11 @@ public class OnChat implements Listener
             cancelRunnable(p);
         } else if (userData.contains("waitforPageDelete"))
         {
-            e.setCancelled(true);
 
-            if (e.getMessage().equals("delete"))
+            if (message.equals("delete"))
             {
-                String[] temp = UserUtil.userInteractItem.get(uuid).split("/");
+                String[] temp = interactData(uuid);
+                if (temp == null) { UserUtil.userTempData.put(uuid, ""); cancelRunnable(p); return; }
                 int targetPage = Integer.parseInt(temp[1]);
                 ShopUtil.deleteShopPage(temp[0], targetPage);
 
@@ -167,13 +209,14 @@ public class OnChat implements Listener
             cancelRunnable(p);
         } else if (userData.equals("sellCmd") || userData.equals("buyCmd"))
         {
-            e.setCancelled(true);
 
-            String[] userInteractData = UserUtil.userInteractItem.get(p.getUniqueId()).split("/");
+            String[] userInteractData = interactData(uuid);
+            UserUtil.userTempData.put(uuid, "");
+            if (userInteractData == null) { cancelRunnable(p); return; }
             String shopName = userInteractData[0];
             UserUtil.userTempData.put(uuid, "");
 
-            String[] input = e.getMessage().split("/");
+            String[] input = message.split("/");
             if(input.length == 2)
             {
                 int idx;

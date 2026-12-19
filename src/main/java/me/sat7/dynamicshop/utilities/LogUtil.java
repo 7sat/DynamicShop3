@@ -35,6 +35,8 @@ public final class LogUtil
         if (ConfigUtil.GetSaveLogs())
         {
             CustomConfig data = ShopUtil.shopConfigFiles.get(shopName);
+            if (data == null || data.get() == null)
+                return;
 
             if (data.get().contains("Options.log") && data.get().getBoolean("Options.log")) // 옛날엔 이렇게 저장했음.
             {
@@ -49,13 +51,12 @@ public final class LogUtil
                 String keyString = CreatePath(shopName);
                 String valueString = time + "," + shopName + "," + itemName + "," + amount + "," + (Math.round(value * 10000) / 10000.0) + "," + curr + "," + player;
 
-                if (log.get(keyString) == null)
+                log.compute(keyString, (k, list) ->
                 {
-                    log.put(keyString, new ArrayList<>(Collections.singletonList(valueString)));
-                } else
-                {
-                    log.get(keyString).add(valueString);
-                }
+                    ArrayList<String> l = list == null ? new ArrayList<>() : list;
+                    l.add(valueString);
+                    return l;
+                });
 
                 String message = DynamicShop.dsPrefix(null) + t(null, amount > 0 ? "LOG.BUY" : "LOG.SELL")
                         .replace("{player}", player)
@@ -83,27 +84,32 @@ public final class LogUtil
         File LogFolder = new File(DynamicShop.plugin.getDataFolder(), "Log");
         LogFolder.mkdir();
 
-        for (Map.Entry<String, ArrayList<String>> entry : log.entrySet())
+        for (String key : new ArrayList<>(log.keySet()))
         {
+            // 先原子地取出待寫入的資料，寫入期間新增的紀錄會進入新的 list，不會遺失。
+            ArrayList<String> lines = log.remove(key);
+            if (lines == null || lines.isEmpty())
+                continue;
+
             try
             {
-                File myFile = new File(entry.getKey());
-                File directory = new File(myFile.getParent());
-                if (!directory.exists())
+                File myFile = new File(key);
+                File directory = myFile.getParentFile();
+                if (directory != null && !directory.exists())
                 {
-                    directory.mkdir();
+                    directory.mkdirs();
                 }
 
-                CSVWriter csvWriter = new CSVWriter(new FileWriter(entry.getKey(), true));
-                for (String data : entry.getValue())
+                try (CSVWriter csvWriter = new CSVWriter(new java.io.OutputStreamWriter(new java.io.FileOutputStream(key, true), java.nio.charset.StandardCharsets.UTF_8)))
                 {
-                    csvWriter.writeNext(data.split(","));
+                    for (String data : lines)
+                    {
+                        csvWriter.writeNext(data.split(","));
+                    }
                 }
-                csvWriter.close();
-
-                log.remove(entry.getKey());
             } catch (IOException e)
             {
+                log.merge(key, lines, (newer, older) -> { older.addAll(newer); return older; });
                 DynamicShop.console.sendMessage(Constants.DYNAMIC_SHOP_PREFIX + " Failed to save CSV file. Is the file open? Unsaved data is kept internally until the plugin is closed.");
             }
         }

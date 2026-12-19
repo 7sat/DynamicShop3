@@ -1,5 +1,6 @@
 package me.sat7.dynamicshop.events;
 
+import me.sat7.dynamicshop.utilities.DataLock;
 import me.sat7.dynamicshop.DynaShopAPI;
 import me.sat7.dynamicshop.DynamicShop;
 import me.sat7.dynamicshop.guis.InGameUI;
@@ -19,6 +20,11 @@ public class OnClick implements Listener
     @EventHandler
     public void OnInventoryDragEvent(InventoryDragEvent e)
     {
+        DataLock.run(() -> OnInventoryDragEvent_Locked(e));
+    }
+
+    private void OnInventoryDragEvent_Locked(InventoryDragEvent e)
+    {
         // UI 인벤토리에 드래그로 아이탬 올리는것을 막음
         if (UIManager.IsPlayerUsingPluginGUI((Player) e.getWhoClicked()))
             e.setCancelled(true);
@@ -26,6 +32,11 @@ public class OnClick implements Listener
 
     @EventHandler
     public void OnInventoryClickEvent(InventoryClickEvent e)
+    {
+        DataLock.run(() -> OnInventoryClickEvent_Locked(e));
+    }
+
+    private void OnInventoryClickEvent_Locked(InventoryClickEvent e)
     {
         if (e.getClickedInventory() == null)
             return;

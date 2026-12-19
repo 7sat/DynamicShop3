@@ -6,7 +6,6 @@ import me.sat7.dynamicshop.files.CustomConfig;
 import me.sat7.dynamicshop.utilities.ConfigUtil;
 import me.sat7.dynamicshop.utilities.ItemsUtil;
 import me.sat7.dynamicshop.utilities.ShopUtil;
-import org.apache.commons.lang.ArrayUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -210,7 +209,7 @@ public class StockSimulator extends InGameUI
         {
             if (e.isLeftClick())
             {
-                Bukkit.getScheduler().runTaskAsynchronously(DynamicShop.plugin, this::RunSimulation);
+                me.sat7.dynamicshop.utilities.DSScheduler.runForPlayer(player, "stock simulation", () -> me.sat7.dynamicshop.utilities.DataLock.run(this::RunSimulation));
             } else if (e.isRightClick())
             {
                 ApplySettings();
@@ -404,7 +403,7 @@ public class StockSimulator extends InGameUI
                     stock = ShopUtil.StockStabilizing(useLegacyStockStabilization, generator, stock, median, stableStrength);
                 }
 
-                if (ArrayUtils.contains(time, i))
+                if (containsInt(time, i))
                 {
                     String temp;
                     if(i == 48)
@@ -431,7 +430,7 @@ public class StockSimulator extends InGameUI
 
                     if ((dataCount + 1) % 3 == 0)
                     {
-                        ItemStack item = new ItemStack(Material.valueOf(tempData.mat));
+                        ItemStack item = new ItemStack(me.sat7.dynamicshop.utilities.ItemsUtil.MaterialOr(tempData.mat, Material.BARRIER));
                         ItemMeta meta = item.getItemMeta();
                         meta.setLore(timeString);
                         item.setItemMeta(meta);
@@ -523,5 +522,13 @@ public class StockSimulator extends InGameUI
             data.get().set("Options.stockStabilizing", null);
         }
 
+    }
+
+    private static boolean containsInt(int[] array, int value)
+    {
+        for (int v : array)
+            if (v == value)
+                return true;
+        return false;
     }
 }

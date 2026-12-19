@@ -13,8 +13,41 @@ import java.util.UUID;
 public final class UserUtil
 {
     public static CustomConfig ccUser = new CustomConfig(); // 가급적 save 호출 피할 것. onDisable 에서 처리함.
-    public static final HashMap<UUID, String> userTempData = new HashMap<>();
-    public static final HashMap<UUID, String> userInteractItem = new HashMap<>();
+    // Folia：聊天事件在非同步執行緒讀取，改用執行緒安全且容忍 null 的 Map。
+    public static final Map<UUID, String> userTempData = new NullSafeConcurrentMap<>();
+    public static final Map<UUID, String> userInteractItem = new NullSafeConcurrentMap<>();
+
+    /** put(key, null) 視為 remove、get(null) 回傳 null，維持原本 HashMap 的寬鬆行為。 */
+    public static final class NullSafeConcurrentMap<K, V> extends java.util.concurrent.ConcurrentHashMap<K, V>
+    {
+        @Override
+        public V put(K key, V value)
+        {
+            if (key == null)
+                return null;
+            if (value == null)
+                return remove(key);
+            return super.put(key, value);
+        }
+
+        @Override
+        public V get(Object key)
+        {
+            return key == null ? null : super.get(key);
+        }
+
+        @Override
+        public boolean containsKey(Object key)
+        {
+            return key != null && super.containsKey(key);
+        }
+
+        @Override
+        public V remove(Object key)
+        {
+            return key == null ? null : super.remove(key);
+        }
+    }
 
     public static void Init()
     {
@@ -99,7 +132,7 @@ public final class UserUtil
     public static void OnPluginDisable()
     {
         SaveTradeLimitDataToYML();
-        ccUser.save();
+        ccUser.saveAsync();
     }
 
     // ----------------------------------------------------------------------
@@ -169,7 +202,7 @@ public final class UserUtil
     public static void RepetitiveTask()
     {
         SaveTradeLimitDataToYML();
-        ccUser.save();
+        ccUser.saveAsync();
     }
 
     public static int GetPlayerTradingVolume(Player player, String shopName, String hash)

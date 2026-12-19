@@ -2,6 +2,9 @@ package me.sat7.dynamicshop.utilities;
 
 import me.clip.placeholderapi.PlaceholderAPI;
 import net.md_5.bungee.api.ChatColor;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextReplacementConfig;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.command.CommandSender;
@@ -1454,80 +1457,39 @@ public final class LangUtil
         return message;
     }
 
-    public static boolean sendMessageWithLocalizedItemName(Player player, String message, Material material) {
-        if (material != null) {
-            String matKey;
-            try {
-                matKey = DynamicShop.localeManager.queryMaterial(material, (short)0, null);
-            } catch (Exception var8) {
-                Bukkit.getLogger().severe("[LocaleLib] Unable to query Material: " + material.name());
-                return false;
-            }
+    private static final LegacyComponentSerializer LEGACY_SERIALIZER = LegacyComponentSerializer.builder()
+            .character('\u00a7')
+            .hexColors()
+            .useUnusualXRepeatedCharacterHexFormat()
+            .build();
 
-            String[] splitByRegex = null;
-            if(ConfigUtil.GetUseHexColorCode())
-                splitByRegex = HEX_PATTERN.split(message);
+    /**
+     * 將訊息中的 &lt;item&gt; 替換為玩家客戶端語系的物品名稱後送出。
+     * 以 Adventure 的 translatable component 取代舊版 LocaleLib（NMS 反射）與 console tellraw，
+     * 在 Folia 上不需切換到全域執行緒，也不會因版本差異拋出例外。
+     */
+    public static boolean sendMessageWithLocalizedItemName(Player player, String message, Material material)
+    {
+        if (player == null || message == null || material == null)
+            return false;
 
-            if(splitByRegex != null && splitByRegex.length > 1)
-            {
-                StringBuilder finalString;
-                if(splitByRegex[0].contains("<item>"))
-                {
-                    String[] splitByItem = splitByRegex[0].split("<item>");
-                    finalString = new StringBuilder(("{\"text\":\"" + splitByItem[0] + "\"},"));
-                    finalString.append("{\"translate\":\"").append(matKey).append("\"},");
-                    finalString.append("{\"text\":\"").append(splitByItem[1]).append("\"},");
-                }
-                else
-                {
-                    finalString = new StringBuilder("{\"text\":\"" + splitByRegex[0] + "\"},");
-                }
+        String text = message;
+        if (ConfigUtil.GetUseHexColorCode())
+            text = TranslateHexColor(text);
 
-                int idx = 0;
-
-                Matcher matcher = HEX_PATTERN.matcher(message);
-
-                while (matcher.find())
-                {
-                    if(splitByRegex[idx+1].contains("<item>"))
-                    {
-                        String[] splitByItem = splitByRegex[idx+1].split("<item>");
-                        finalString.append("{\"text\":\"").append(splitByItem[0]).append("\", \"color\":\"").append(matcher.group()).append("\"},");
-                        finalString.append("{\"translate\":\"").append(matKey).append("\", \"color\":\"").append(matcher.group()).append("\"},");
-                        finalString.append("{\"text\":\"").append(splitByItem[1]).append("\", \"color\":\"").append(matcher.group()).append("\"}");
-                    }
-                    else
-                    {
-                        finalString.append("{\"text\":\"").append(splitByRegex[idx + 1]).append("\", \"color\":\"").append(matcher.group()).append("\"}");
-                    }
-
-                    idx++;
-                    if(idx < splitByRegex.length - 1)
-                        finalString.append(",");
-                }
-
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "tellraw " + player.getName() + " [" + finalString + "]");
-            }
-            else
-            {
-                String replacement = "\",{\"translate\":\"" + matKey + "\"";
-
-                String text = message.split("<item>")[0];
-                if (text.contains("§")) {
-                    String colorCode = org.bukkit.ChatColor.getLastColors(text).replace("§", "");
-                    if (org.bukkit.ChatColor.getByChar(colorCode) != null) {
-                        String colorName = org.bukkit.ChatColor.getByChar(colorCode).name();
-                        replacement = replacement + ", \"color\":\"" + colorName.toLowerCase() + "\"";
-                    }
-                }
-                replacement = replacement + "},\"";
-
-                String msg = message.replace("<item>", replacement);
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "tellraw " + player.getName() + " [\"" + msg + "\"]");
-            }
-
+        try
+        {
+            Component itemName = Component.translatable(material.getItemTranslationKey() != null
+                    ? material.getItemTranslationKey()
+                    : material.translationKey());
+            Component component = LEGACY_SERIALIZER.deserialize(text)
+                    .replaceText(TextReplacementConfig.builder().matchLiteral("<item>").replacement(itemName).build());
+            player.sendMessage(component);
             return true;
-        } else {
+        }
+        catch (Exception e)
+        {
+            DynamicShop.plugin.getLogger().fine("Unable to build localized item message for " + material.name() + ": " + e);
             return false;
         }
     }

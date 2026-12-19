@@ -2,6 +2,8 @@ package me.sat7.dynamicshop.files;
 
 import me.sat7.dynamicshop.DynamicShop;
 import me.sat7.dynamicshop.constants.Constants;
+import me.sat7.dynamicshop.utilities.DSScheduler;
+import me.sat7.dynamicshop.utilities.DataLock;
 
 import org.apache.commons.io.FilenameUtils;
 import org.bukkit.Bukkit;
@@ -10,7 +12,11 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 public class CustomConfig
 {
@@ -68,14 +74,79 @@ public class CustomConfig
         return customFile;
     }
 
+    /** 同步存檔：在資料鎖內產生 YAML 字串，再以原子方式寫入檔案。 */
     public void save()
     {
-        try
+        if (customFile == null || file == null)
+            return;
+        String data = DataLock.call(() -> customFile.saveToString());
+        long version = nextVersion(file);
+        writeIfLatest(file, data, version);
+    }
+
+    /** 非同步存檔：在呼叫執行緒（鎖內）擷取快照，再丟到 async 執行緒寫檔，避免卡住區域執行緒。 */
+    public void saveAsync()
+    {
+        if (customFile == null || file == null)
+            return;
+        final File target = file;
+        final String data = DataLock.call(() -> customFile.saveToString());
+        final long version = nextVersion(target);
+        if (DynamicShop.plugin == null || !DynamicShop.plugin.isEnabled())
         {
-            customFile.save(file);
-        } catch (IOException e)
+            writeIfLatest(target, data, version);
+            return;
+        }
+        DSScheduler.runAsync("save " + target.getName(), () -> writeIfLatest(target, data, version));
+    }
+
+    private static final Object IO_LOCK = new Object();
+    private static final java.util.concurrent.atomic.AtomicLong VERSION_COUNTER = new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> LATEST_VERSION = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static long nextVersion(File target)
+    {
+        long v = VERSION_COUNTER.incrementAndGet();
+        LATEST_VERSION.put(target.getAbsolutePath(), v);
+        return v;
+    }
+
+    /** 只寫入最新的快照，避免較舊的非同步存檔覆蓋較新的資料。 */
+    private static void writeIfLatest(File target, String data, long version)
+    {
+        synchronized (IO_LOCK)
         {
-            DynamicShop.console.sendMessage("Couldn't save file :" + e);
+            Long latest = LATEST_VERSION.get(target.getAbsolutePath());
+            if (latest != null && latest != version)
+                return;
+            writeAtomic(target, data);
+        }
+    }
+
+    public static void writeAtomic(File target, String data)
+    {
+        synchronized (IO_LOCK)
+        {
+            try
+            {
+                File parent = target.getParentFile();
+                if (parent != null && !parent.exists())
+                    parent.mkdirs();
+                Path tmp = target.toPath().resolveSibling(target.getName() + ".tmp");
+                Files.write(tmp, data.getBytes(StandardCharsets.UTF_8));
+                try
+                {
+                    Files.move(tmp, target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                }
+                catch (AtomicMoveNotSupportedException e)
+                {
+                    Files.move(tmp, target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+            catch (IOException e)
+            {
+                DynamicShop.plugin.getLogger().warning("Couldn't save file " + target.getName() + ": " + e);
+            }
         }
     }
 
@@ -93,7 +164,7 @@ public class CustomConfig
         }
         catch (Exception e)
         {
-            System.out.println("rename fail :" + e);
+            DynamicShop.plugin.getLogger().warning("rename fail: " + e);
         }
     }
 
@@ -109,7 +180,7 @@ public class CustomConfig
         }
         catch (Exception e)
         {
-            System.out.println("copy fail :" + e);
+            DynamicShop.plugin.getLogger().warning("copy fail: " + e);
         }
     }
 
@@ -118,10 +189,7 @@ public class CustomConfig
         if (file.exists())
         {
             if (!file.delete())
-                System.out.println("file delete fail: " + file.getName());
-        } else
-        {
-            System.out.println("file delete fail: not exist");
+                DynamicShop.plugin.getLogger().warning("file delete fail: " + file.getName());
         }
     }
 
@@ -132,7 +200,7 @@ public class CustomConfig
 
     public static FileConfiguration GetFileFromPath(String name, String folder)
     {
-        File tempFile = new File(Bukkit.getServer().getPluginManager().getPlugin("DynamicShop").getDataFolder(), folder + "/" + name + ".yml");
+        File tempFile = new File(DynamicShop.plugin.getDataFolder(), folder + "/" + name + ".yml");
 
         if (!tempFile.exists())
         {

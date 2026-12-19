@@ -54,13 +54,13 @@ public final class Shop
         String shopName = GetShopName(args);
 
         // 그런 이름을 가진 상점이 있는지 확인
-        if (player != null && !ShopUtil.shopConfigFiles.containsKey(shopName))
+        // 控制台執行時也要檢查（原版只檢查玩家，控制台對不存在的商店下指令會 NPE）
+        CustomConfig shopData = shopName == null ? null : ShopUtil.shopConfigFiles.get(shopName);
+        if (shopData == null || shopData.get() == null)
         {
-            player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "ERR.SHOP_NOT_FOUND"));
+            sender.sendMessage(DynamicShop.dsPrefix(sender) + t(sender, "ERR.SHOP_NOT_FOUND"));
             return;
         }
-
-        CustomConfig shopData = ShopUtil.shopConfigFiles.get(shopName);
 
         // 상점 UI 열기
         if (player != null && args.length <= 2)
@@ -78,6 +78,8 @@ public final class Shop
 
             // 플래그 확인
             ConfigurationSection shopConf = shopData.get().getConfigurationSection("Options");
+            if (shopConf == null)
+                shopConf = shopData.get().createSection("Options");
             if (shopConf.contains("flag.signshop"))
             {
                 if (!player.hasPermission(Constants.P_ADMIN_REMOTE_ACCESS))
@@ -91,7 +93,9 @@ public final class Shop
 
             if (outside && !shopConf.contains("flag.deliverycharge") && !player.hasPermission(Constants.P_ADMIN_REMOTE_ACCESS))
             {
-                String[] shopPos1 = shopConf.getString("pos1").split("_");
+                String[] shopPos1 = shopConf.getString("pos1", "0_0_0").split("_");
+                if (shopPos1.length < 3)
+                    shopPos1 = new String[]{"0", "0", "0"};
                 int x1 = Integer.parseInt(shopPos1[0]);
                 int y1 = Integer.parseInt(shopPos1[1]);
                 int z1 = Integer.parseInt(shopPos1[2]);

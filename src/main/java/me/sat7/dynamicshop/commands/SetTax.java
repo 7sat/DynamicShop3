@@ -5,7 +5,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import me.sat7.dynamicshop.DynamicShop;
-import org.bukkit.scheduler.BukkitRunnable;
+import me.sat7.dynamicshop.utilities.DSScheduler;
+import me.sat7.dynamicshop.utilities.DataLock;
 
 import static me.sat7.dynamicshop.constants.Constants.P_ADMIN_SET_TAX;
 import static me.sat7.dynamicshop.utilities.LangUtil.t;
@@ -13,7 +14,7 @@ import static me.sat7.dynamicshop.utilities.MathUtil.Clamp;
 
 public final class SetTax extends DSCMD
 {
-    private static BukkitRunnable resetTaxTask = null;
+    private static DSScheduler.Task resetTaxTask = null;
 
     public SetTax()
     {
@@ -67,22 +68,12 @@ public final class SetTax extends DSCMD
 
                 ConfigUtil.setCurrentTax(newValue);
 
-                class ResetTaxTask extends BukkitRunnable
-                {
-                    @Override
-                    public void run()
-                    {
-                        ConfigUtil.resetTax();
-                    }
-                }
-
                 if (resetTaxTask != null)
                 {
                     resetTaxTask.cancel();
                     resetTaxTask = null;
                 }
-                resetTaxTask = new ResetTaxTask();
-                resetTaxTask.runTaskLater(DynamicShop.plugin, 20L * 60L * tempTaxDurationMinutes);
+                resetTaxTask = DSScheduler.runGlobalLater("reset tax", () -> DataLock.run(ConfigUtil::resetTax), 20L * 60L * tempTaxDurationMinutes);
 
                 sender.sendMessage(DynamicShop.dsPrefix(sender) + t(sender, "MESSAGE.CHANGES_APPLIED") + newValue);
             } catch (Exception e)

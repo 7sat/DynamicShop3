@@ -1,5 +1,6 @@
 package me.sat7.dynamicshop.events;
 
+import me.sat7.dynamicshop.utilities.DataLock;
 import me.sat7.dynamicshop.DynamicShop;
 import me.sat7.dynamicshop.UpdateChecker;
 
@@ -21,6 +22,11 @@ public class JoinQuit implements Listener
 
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent e)
+    {
+        DataLock.run(() -> onPlayerJoin_Locked(e));
+    }
+
+    private void onPlayerJoin_Locked(PlayerJoinEvent e)
     {
         Player player = e.getPlayer();
         UserUtil.CreateNewPlayerData(player);
@@ -56,6 +62,11 @@ public class JoinQuit implements Listener
 
     @EventHandler
     public void OnPlayerQuit(PlayerQuitEvent e)
+    {
+        DataLock.run(() -> OnPlayerQuit_Locked(e));
+    }
+
+    private void OnPlayerQuit_Locked(PlayerQuitEvent e)
     {
         UIManager.OnPlayerQuit(e.getPlayer());
         UserUtil.userTempData.remove(e.getPlayer().getUniqueId());

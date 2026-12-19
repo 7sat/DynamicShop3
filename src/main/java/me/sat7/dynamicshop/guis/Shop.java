@@ -143,7 +143,7 @@ public final class Shop extends InGameUI
 
                 // 아이탬 생성
                 String itemName = shopData.getString(s + ".mat"); // 메테리얼
-                ItemStack itemStack = new ItemStack(Material.getMaterial(itemName), 1); // 아이탬 생성
+                ItemStack itemStack = new ItemStack(me.sat7.dynamicshop.utilities.ItemsUtil.MaterialOr(itemName, Material.BARRIER), 1); // 아이탬 생성
                 itemStack.setItemMeta((ItemMeta) shopData.get(s + ".itemStack")); // 저장된 메타 적용
 
                 // 커스텀 메타 설정
@@ -357,7 +357,7 @@ public final class Shop extends InGameUI
                     meta.setDisplayName(" ");
                     meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
                     meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-                    meta.addItemFlags(ItemFlag.HIDE_POTION_EFFECTS);
+                    meta.addItemFlags(ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
                 }
 
                 meta.setLore(new ArrayList<>(Arrays.asList(lore.split("\n"))));

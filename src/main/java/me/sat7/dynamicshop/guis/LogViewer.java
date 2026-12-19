@@ -144,7 +144,7 @@ public class LogViewer extends InGameUI
 
             Player p = null;
             if (!data[1].equals(shopName))
-                p = Bukkit.getOfflinePlayer(data[1]).getPlayer();
+                p = Bukkit.getPlayerExact(data[1]);
 
             int amount = Integer.parseInt(data[3]);
             boolean sell;
@@ -191,7 +191,7 @@ public class LogViewer extends InGameUI
                 ItemMeta im = is.getItemMeta();
                 im.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
                 im.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-                im.addItemFlags(ItemFlag.HIDE_POTION_EFFECTS);
+                im.addItemFlags(ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
                 im.addItemFlags(ItemFlag.HIDE_DYE);
                 is.setItemMeta(im);
             } else
@@ -204,13 +204,13 @@ public class LogViewer extends InGameUI
                 ItemMeta im = is.getItemMeta();
                 im.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
                 im.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-                im.addItemFlags(ItemFlag.HIDE_POTION_EFFECTS);
+                im.addItemFlags(ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
                 im.addItemFlags(ItemFlag.HIDE_DYE);
                 is.setItemMeta(im);
 
                 int finalSlotIdx = slotIdx;
                 Player finalP = p;
-                Bukkit.getScheduler().runTaskAsynchronously(DynamicShop.plugin, () -> LoadAndSetSkin(finalP, finalSlotIdx));
+                LoadAndSetSkin(finalP, finalSlotIdx);
             }
 
             idx++;
@@ -223,6 +223,8 @@ public class LogViewer extends InGameUI
             return;
 
         ItemStack tempIs = inventory.getItem(idx);
+        if (tempIs == null || !(tempIs.getItemMeta() instanceof SkullMeta))
+            return;
         SkullMeta meta = (SkullMeta) tempIs.getItemMeta();
         try
         {

@@ -276,7 +276,7 @@ public final class Buy
                             .replace("{itemType}", tempIS.getType().toString())
                             .replace("{amount}", String.valueOf(actualAmount))
                             .replace("{priceSum}", String.valueOf(priceSum));
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), buyCmd);
+                    me.sat7.dynamicshop.utilities.DSScheduler.dispatchConsoleCommand(buyCmd);
                 }
             }
         }

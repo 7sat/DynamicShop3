@@ -19,7 +19,6 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 import me.sat7.dynamicshop.DynamicShop;
 import org.bukkit.inventory.meta.PotionMeta;
-import org.bukkit.potion.PotionData;
 import org.bukkit.potion.PotionType;
 
 import static me.sat7.dynamicshop.utilities.LangUtil.t;
@@ -214,14 +213,6 @@ public final class ItemPalette extends InGameUI
         }
     }
 
-    public ItemStack getPotionItemStack_deprecated(Material potionMat, PotionType type, boolean extend, boolean upgraded){
-        ItemStack potion = new ItemStack(potionMat, 1);
-        PotionMeta meta = (PotionMeta) potion.getItemMeta();
-        meta.setBasePotionData(new PotionData(type, extend, upgraded));
-        potion.setItemMeta(meta);
-        return potion;
-    }
-    
     public ItemStack getPotionItemStack_mc1_20_2_or_newer(Material potionMat, PotionType potionType){
         ItemStack potion = new ItemStack(potionMat, 1);
         PotionMeta meta = (PotionMeta) potion.getItemMeta();
@@ -235,48 +226,19 @@ public final class ItemPalette extends InGameUI
         ArrayList<ItemStack> allItems = new ArrayList<>();
         for (Material m : Material.values())
         {
-            if (m.isAir())
+            if (m.isLegacy() || m.isAir())
                 continue;
 
             if (m.isItem())
                 allItems.add(new ItemStack(m));
         }
 
-        try
+        Material[] potionMat = {Material.POTION, Material.LINGERING_POTION, Material.SPLASH_POTION};
+        for (Material mat : potionMat)
         {
-            // 1.20.2 or newer
-            Material[] potionMat = {Material.POTION, Material.LINGERING_POTION, Material.SPLASH_POTION};
-            for (Material mat : potionMat)
+            for (PotionType pt : PotionType.values())
             {
-                for (PotionType pt : PotionType.values())
-                {
-                    allItems.add(getPotionItemStack_mc1_20_2_or_newer(mat, pt));
-                }
-            }
-        }
-        catch(NoSuchMethodError ignored)
-        {
-            Material[] potionMat = {Material.POTION, Material.LINGERING_POTION, Material.SPLASH_POTION};
-            for (Material mat : potionMat)
-            {
-                for (PotionType pt : PotionType.values())
-                {
-                    if (pt.isExtendable() && pt.isUpgradeable())
-                    {
-                        allItems.add(getPotionItemStack_deprecated(mat, pt, true, false));
-                        allItems.add(getPotionItemStack_deprecated(mat, pt, false, true));
-                    }
-                    else if (pt.isExtendable())
-                    {
-                        allItems.add(getPotionItemStack_deprecated(mat, pt, true, false));
-                    }
-                    else if (pt.isUpgradeable())
-                    {
-                        allItems.add(getPotionItemStack_deprecated(mat, pt, false, true));
-                    }
-
-                    allItems.add(getPotionItemStack_deprecated(mat, pt, false, false));
-                }
+                allItems.add(getPotionItemStack_mc1_20_2_or_newer(mat, pt));
             }
         }
 
@@ -583,7 +545,7 @@ public final class ItemPalette extends InGameUI
             PotionMeta pmRef = (PotionMeta)ref.getItemMeta();
             PotionMeta pmCopy = (PotionMeta)newItem.getItemMeta();
 
-            pmCopy.setBasePotionData(pmRef.getBasePotionData());
+            pmCopy.setBasePotionType(pmRef.getBasePotionType());
             newItem.setItemMeta(pmCopy);
         }
 

@@ -182,6 +182,8 @@ public final class TabCompleteUtil
 
                                 for (Material m : Material.values())
                                 {
+                                    if (m.isLegacy() || !m.isItem())
+                                        continue;
                                     temp.add(m.name());
                                 }
 

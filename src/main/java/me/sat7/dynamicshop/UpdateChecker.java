@@ -23,7 +23,7 @@ public class UpdateChecker
 
     public void getVersion(final Consumer<String> consumer)
     {
-        Bukkit.getScheduler().runTaskAsynchronously(this.plugin, () ->
+        me.sat7.dynamicshop.utilities.DSScheduler.runAsync("update check", () ->
         {
             try (InputStream inputStream = new URL("https://api.spigotmc.org/legacy/update.php?resource=" + this.resourceId).openStream(); Scanner scanner = new Scanner(inputStream))
             {

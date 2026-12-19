@@ -19,9 +19,17 @@ public final class SoundUtil
     // 소리 재생
     public static void playerSoundEffect(Player player, String key)
     {
+        if (player == null || ccSound.get() == null)
+            return;
+        String name = ccSound.get().getString(key);
         try
         {
-            player.playSound(player.getLocation(), Sound.valueOf(ccSound.get().getString(key)), 1, 1);
+            if (name == null || name.length() <= 1)
+                throw new IllegalArgumentException("muted");
+            if (name.contains(".") || name.contains(":"))
+                player.playSound(player.getLocation(), name.toLowerCase(java.util.Locale.ROOT), 1, 1); // 直接使用音效 key
+            else
+                player.playSound(player.getLocation(), resolve(name), 1, 1);
         } catch (Exception e)
         {
             if (ccSound.get().contains(key))
@@ -35,6 +43,21 @@ public final class SoundUtil
                 DynamicShop.console.sendMessage(Constants.DYNAMIC_SHOP_PREFIX + " Sound play failed. Path is missing: " + key);
             }
         }
+    }
+
+    private static final java.util.Map<String, Sound> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 以舊版列舉名稱（例如 ENTITY_EXPERIENCE_ORB_PICKUP）取得音效，結果會快取。 */
+    @SuppressWarnings({"deprecation", "removal"})
+    public static Sound resolve(String name)
+    {
+        String upper = name.toUpperCase(java.util.Locale.ROOT);
+        Sound cached = CACHE.get(upper);
+        if (cached != null)
+            return cached;
+        Sound sound = Sound.valueOf(upper);
+        CACHE.put(upper, sound);
+        return sound;
     }
 
     public static void setupSoundFile()

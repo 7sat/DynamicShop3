@@ -803,7 +803,7 @@ public final class ShopUtil
     public static void closeInventoryWithDelay(Player player)
     {
         //todo 왜 이렇게 만들었을까??? 2틱 딜레이가 필요한 이유가 뭐지?
-        Bukkit.getScheduler().runTaskLater(DynamicShop.plugin, player::closeInventory, 2);
+        DSScheduler.runForPlayerLater(player, "close inventory", player::closeInventory, 2L);
     }
 
     public static void SetToRecommendedValueAll(String shop, CommandSender sender)
@@ -1635,7 +1635,9 @@ public final class ShopUtil
                 }
 
                 shopDirty.put(entry.getKey(), false);
-                shopConfigFiles.get(entry.getKey()).save();
+                CustomConfig cc = shopConfigFiles.get(entry.getKey());
+                if (cc != null)
+                    cc.saveAsync();
             }
         }
     }
