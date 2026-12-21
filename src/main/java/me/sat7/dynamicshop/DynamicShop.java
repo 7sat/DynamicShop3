@@ -227,6 +227,7 @@ public final class DynamicShop extends JavaPlugin implements Listener
         StartUserDataTask();
         hookIntoJobs();
         hookIntoPlayerPoints();
+        DiscordSRVHook.init();
         InitPapi();
         
         RotationUtil.RestartAllRotationTask();

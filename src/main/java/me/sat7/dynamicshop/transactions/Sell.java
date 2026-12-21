@@ -97,6 +97,27 @@ public final class Sell
         double[] calcResult = Calc.calcTotalCost(shopName, String.valueOf(tradeIdx), -tradeAmount);
         priceSum += calcResult[0];
 
+        // 全域與單商店販售金額上限檢查（#87）
+        if (player != null)
+        {
+            double remainingSalesLimit = UserUtil.GetRemainingSalesLimit(player, shopName);
+            if (Double.isFinite(remainingSalesLimit))
+            {
+                int fitted = FitTradeAmountToSalesLimit(shopName, String.valueOf(tradeIdx), tradeAmount, deliveryCharge, remainingSalesLimit);
+                if (fitted <= 0)
+                {
+                    player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "MESSAGE.SALES_LIMIT_REACHED").replace("{num}", n(remainingSalesLimit)));
+                    return 0;
+                }
+                if (fitted != tradeAmount)
+                {
+                    tradeAmount = fitted;
+                    calcResult = Calc.calcTotalCost(shopName, String.valueOf(tradeIdx), -tradeAmount);
+                    priceSum = -deliveryCharge + calcResult[0];
+                }
+            }
+        }
+
         // 계산된 비용에 대한 처리 시도
         Economy econ = DynamicShop.getEconomy();
         if (!CheckTransactionSuccess(currencyType, player, priceSum))
@@ -110,54 +131,34 @@ public final class Sell
         {
             if (isShiftClick)
             {
-                int tempCount = 0;
-                for (ItemStack item : player.getInventory().getStorageContents())
-                {
-                    if (item == null)
-                        continue;
-
-                    if (item.isSimilar(itemStack))
-                    {
-                        if (tempCount + item.getAmount() > tradeAmount)
-                        {
-                            int itemLeft = item.getAmount() - (tradeAmount - tempCount);
-                            if (itemLeft <= 0)
-                            {
-                                player.getInventory().removeItem(item);
-                            }
-                            else
-                            {
-                                item.setAmount(itemLeft);
-                            }
-                            break;
-                        }
-                        else
-                        {
-                            player.getInventory().removeItem(item);
-                        }
-
-                        tempCount += item.getAmount();
-                    }
-                }
+                RemoveSimilarItemsFromInventory(player, itemStack, tradeAmount);
             }
             else
             {
-                int itemAmountOld = player.getInventory().getItem(slot).getAmount();
-                int itemLeft = itemAmountOld - tradeAmount;
+                ItemStack slotItem = player.getInventory().getItem(slot);
+                if (slotItem != null)
+                {
+                    int itemAmountOld = slotItem.getAmount();
+                    int itemLeft = itemAmountOld - tradeAmount;
 
-                if (itemLeft <= 0)
-                    player.getInventory().setItem(slot, null);
-                else
-                    player.getInventory().getItem(slot).setAmount(itemLeft);
+                    if (itemLeft <= 0)
+                        player.getInventory().setItem(slot, null);
+                    else
+                        slotItem.setAmount(itemLeft);
+                }
             }
 
             player.updateInventory();
         }
 
         // 플레이어 당 거래량 제한 아이템에 대한 처리.
-        if (player != null & sellLimit != Integer.MIN_VALUE)
+        if (player != null && sellLimit != Integer.MIN_VALUE)
         {
             UserUtil.OnPlayerTradeLimitedItem(player, shopName, HashUtil.GetItemHash(itemStack), tradeAmount, true);
+        }
+        if (player != null && priceSum > 0)
+        {
+            UserUtil.AddPlayerSalesEarned(player, shopName, priceSum);
         }
 
         // 로그 기록
@@ -208,17 +209,16 @@ public final class Sell
 
     public static void sell(String currency, Player player, String shopName, String tradeIdx, ItemStack itemStack, double priceSum, boolean infiniteStock)
     {
+        sell(currency, player, shopName, tradeIdx, itemStack, itemStack.getAmount(), priceSum, infiniteStock);
+    }
+
+    public static void sell(String currency, Player player, String shopName, String tradeIdx, ItemStack itemStack, int requestedAmount, double priceSum, boolean infiniteStock)
+    {
         CustomConfig data = ShopUtil.shopConfigFiles.get(shopName);
 
         double priceSellOld = DynaShopAPI.getSellPrice(shopName, itemStack);
         double priceBuyOld = Calc.getCurrentPrice(shopName, String.valueOf(tradeIdx), true);
         int stockOld = data.get().getInt(tradeIdx + ".stock");
-        // 상점에 돈이 없음
-        if (ShopUtil.getShopBalance(shopName) != -1 && ShopUtil.getShopBalance(shopName) < Calc.calcTotalCost(shopName, tradeIdx, itemStack.getAmount())[0])
-        {
-            player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "MESSAGE.SHOP_BAL_LOW"));
-            return;
-        }
 
         // 상점이 매입을 거절.
         int stock = data.get().getInt(tradeIdx + ".stock");
@@ -230,7 +230,7 @@ public final class Sell
         }
 
         // 실제 판매 가능량 확인
-        int tradeAmount = itemStack.getAmount();
+        int tradeAmount = Math.max(0, requestedAmount);
         int playerHas = GetPlayerItemCount(player, itemStack);
         if (tradeAmount > playerHas)
         {
@@ -261,24 +261,52 @@ public final class Sell
         }
 
         // 비용 계산
+        double deliveryOffset = priceSum;
         double[] calcResult = Calc.calcTotalCost(shopName, tradeIdx, -tradeAmount);
-        priceSum += calcResult[0];
+        priceSum = deliveryOffset + calcResult[0];
+
+        // 상점에 돈이 없음
+        if (ShopUtil.getShopBalance(shopName) != -1 && ShopUtil.getShopBalance(shopName) < priceSum)
+        {
+            player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "MESSAGE.SHOP_BAL_LOW"));
+            return;
+        }
+
+        // 全域與單商店販售金額上限檢查（#87）
+        double remainingSalesLimit = UserUtil.GetRemainingSalesLimit(player, shopName);
+        if (Double.isFinite(remainingSalesLimit))
+        {
+            int fitted = FitTradeAmountToSalesLimit(shopName, tradeIdx, tradeAmount, -deliveryOffset, remainingSalesLimit);
+            if (fitted <= 0)
+            {
+                player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "MESSAGE.SALES_LIMIT_REACHED").replace("{num}", n(remainingSalesLimit)));
+                return;
+            }
+            if (fitted != tradeAmount)
+            {
+                tradeAmount = fitted;
+                calcResult = Calc.calcTotalCost(shopName, tradeIdx, -tradeAmount);
+                priceSum = deliveryOffset + calcResult[0];
+            }
+        }
 
         // 계산된 비용에 대한 처리 시도
         Economy econ = DynamicShop.getEconomy();
         if (!CheckTransactionSuccess(currency, player, priceSum))
             return;
 
-        // 플레이어 인벤토리에서 아이템 제거
-        ItemStack delete = new ItemStack(itemStack);
-        delete.setAmount(tradeAmount);
-        player.getInventory().removeItem(delete);
+        // 플레이어 인벤토리에서 아이템 제거（修正藥水等不可堆疊或 PotionMeta 差異物品的扣除）
+        RemoveSimilarItemsFromInventory(player, itemStack, tradeAmount);
         player.updateInventory();
 
         // 플레이어 당 거래량 제한 아이템에 대한 처리.
         if (tradeLimitPerPlayer != Integer.MIN_VALUE)
         {
             UserUtil.OnPlayerTradeLimitedItem(player, shopName, HashUtil.GetItemHash(itemStack), tradeAmount, true);
+        }
+        if (priceSum > 0)
+        {
+            UserUtil.AddPlayerSalesEarned(player, shopName, priceSum);
         }
 
         // 로그 기록
@@ -412,18 +440,67 @@ public final class Sell
         }
     }
 
-    private static int GetPlayerItemCount(Player player, ItemStack itemStack)
+    public static int GetPlayerItemCount(Player player, ItemStack itemStack)
     {
         int count = 0;
 
         for (ItemStack stack : player.getInventory().getStorageContents())
         {
-            if (stack != null && stack.isSimilar(itemStack))
+            if (stack != null && ItemsUtil.isSimilarItem(stack, itemStack))
             {
                 count += stack.getAmount();
             }
         }
 
         return count;
+    }
+
+    /** 逐格扣除玩家背包中符合條件的物品（同時相容不可堆疊的藥水與多組販售）。 */
+    private static void RemoveSimilarItemsFromInventory(Player player, ItemStack target, int amountToRemove)
+    {
+        int left = amountToRemove;
+        ItemStack[] contents = player.getInventory().getStorageContents();
+        for (int i = 0; i < contents.length && left > 0; i++)
+        {
+            ItemStack stack = contents[i];
+            if (stack == null || !ItemsUtil.isSimilarItem(stack, target))
+                continue;
+
+            int stackAmt = stack.getAmount();
+            if (stackAmt <= left)
+            {
+                left -= stackAmt;
+                contents[i] = null;
+            }
+            else
+            {
+                stack.setAmount(stackAmt - left);
+                left = 0;
+            }
+        }
+        player.getInventory().setStorageContents(contents);
+    }
+
+    /** 二分搜尋找出在剩餘販售金額上限內最多可販售的數量。 */
+    private static int FitTradeAmountToSalesLimit(String shopName, String tradeIdx, int maxAmount, double deliveryCharge, double remainingLimit)
+    {
+        if (remainingLimit <= 0.0 || maxAmount <= 0)
+            return 0;
+        double full = Calc.calcTotalCost(shopName, tradeIdx, -maxAmount)[0] - deliveryCharge;
+        if (full <= remainingLimit + 1e-6)
+            return maxAmount;
+
+        int lo = 0;
+        int hi = maxAmount;
+        while (lo < hi)
+        {
+            int mid = (lo + hi + 1) >>> 1;
+            double earned = Calc.calcTotalCost(shopName, tradeIdx, -mid)[0] - deliveryCharge;
+            if (earned <= remainingLimit + 1e-6)
+                lo = mid;
+            else
+                hi = mid - 1;
+        }
+        return lo;
     }
 }

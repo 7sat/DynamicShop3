@@ -174,6 +174,21 @@ public final class ConfigUtil
         return config.getBoolean("Shop.UseLegacyStockStabilization");
     }
 
+    public static boolean GetGlobalSalesLimitEnable()
+    {
+        return config.getBoolean("Shop.GlobalSalesLimit.Enable", false);
+    }
+
+    public static double GetGlobalSalesLimitAmount()
+    {
+        return config.getDouble("Shop.GlobalSalesLimit.Amount", 0.0);
+    }
+
+    public static int GetGlobalSalesLimitIntervalHours()
+    {
+        return config.getInt("Shop.GlobalSalesLimit.IntervalHours", 24);
+    }
+
     // [ UI ] ==========
 
     public static boolean GetDisplayStockAsStack()
@@ -184,6 +199,21 @@ public final class ConfigUtil
     public static boolean GetOpenStartPageWhenClickCloseButton()
     {
         return config.getBoolean("UI.OpenStartPageWhenClickCloseButton");
+    }
+
+    public static String GetCloseButtonCommand()
+    {
+        return config.getString("UI.CloseButtonCommand", "");
+    }
+
+    public static boolean GetEnableBulkTrade()
+    {
+        return config.getBoolean("UI.EnableBulkTrade", true);
+    }
+
+    public static int GetBulkBuyMaxStacks()
+    {
+        return Math.max(1, config.getInt("UI.BulkBuyMaxStacks", 36));
     }
 
     public static String GetCloseButtonIcon()
@@ -306,6 +336,38 @@ public final class ConfigUtil
     public static int GetLogCullTimeMinutes()
     {
         return config.getInt("Log.LogCullTimeMinutes");
+    }
+
+    // [ DiscordSRV ] ==========
+
+    public static boolean GetDiscordSRVEnable()
+    {
+        return config.getBoolean("DiscordSRV.Enable", false);
+    }
+
+    public static String GetDiscordSRVChannel()
+    {
+        return config.getString("DiscordSRV.Channel", "global");
+    }
+
+    public static boolean GetDiscordSRVLogBuy()
+    {
+        return config.getBoolean("DiscordSRV.LogBuy", true);
+    }
+
+    public static boolean GetDiscordSRVLogSell()
+    {
+        return config.getBoolean("DiscordSRV.LogSell", true);
+    }
+
+    public static String GetDiscordSRVBuyFormat()
+    {
+        return config.getString("DiscordSRV.BuyFormat", ":shopping_cart: **{player}** bought **{amount}x {item}** from **{shop}** for **{price}** ({currency})");
+    }
+
+    public static String GetDiscordSRVSellFormat()
+    {
+        return config.getString("DiscordSRV.SellFormat", ":moneybag: **{player}** sold **{amount}x {item}** to **{shop}** for **{price}** ({currency})");
     }
 
     // [ ShopYmlBackup ] ==========

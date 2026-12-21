@@ -535,10 +535,25 @@ public final class Shop extends InGameUI
         }
         else
         {
-            if (ConfigUtil.GetOpenStartPageWhenClickCloseButton())
+            String closeCmd = shopData != null ? shopData.getString("Options.closeCommand", "") : "";
+            if (closeCmd == null || closeCmd.trim().isEmpty())
+            {
+                closeCmd = ConfigUtil.GetCloseButtonCommand();
+            }
+
+            if (closeCmd != null && !closeCmd.trim().isEmpty())
+            {
+                String finalCmd = closeCmd.trim()
+                        .replace("{player}", player.getName())
+                        .replace("{shop}", shopName);
+                ShopUtil.closeInventoryWithDelay(player);
+                DynamicShop.RunCommandAs(player, finalCmd);
+            }
+            else if (ConfigUtil.GetOpenStartPageWhenClickCloseButton())
             {
                 DynaShopAPI.openStartPage(player);
-            } else
+            }
+            else
             {
                 ShopUtil.closeInventoryWithDelay(player);
             }

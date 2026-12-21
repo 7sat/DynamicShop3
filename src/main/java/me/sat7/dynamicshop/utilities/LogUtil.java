@@ -32,6 +32,8 @@ public final class LogUtil
     // 거래 로그 기록
     public static void addLog(String shopName, String itemName, int amount, double value, String curr, String player)
     {
+        DiscordSRVHook.sendTransactionLog(shopName, itemName, amount, value, curr, player);
+
         if (ConfigUtil.GetSaveLogs())
         {
             CustomConfig data = ShopUtil.shopConfigFiles.get(shopName);

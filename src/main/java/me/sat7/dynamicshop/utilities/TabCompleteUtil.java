@@ -96,6 +96,8 @@ public final class TabCompleteUtil
                     if (sender.hasPermission(P_ADMIN_DELETE_OLD_USER)) temp.add("deleteOldUser");
                     if (sender.hasPermission(P_ADMIN_RELOAD)) temp.add("reload");
                     if (sender.hasPermission(P_ADMIN_ITEM_INFO)) temp.add("iteminfo");
+                    if (sender.hasPermission(P_ADMIN_EDIT_ALL)) temp.add("resetStockAll");
+                    if (sender.hasPermission(P_ADMIN_SHOP_EDIT)) temp.add("resetSalesLimit");
                     temp.add("cmdHelp");
 
                     AddToAutoCompleteIfValid(args[0]);
@@ -155,6 +157,7 @@ public final class TabCompleteUtil
                             temp.add("log");
                             temp.add("resetTradingVolume");
                             temp.add("background");
+                            temp.add("salesLimit");
                         }
 
                         AddToAutoCompleteIfValid(args[2]);
@@ -576,6 +579,21 @@ public final class TabCompleteUtil
                 } else if (args[0].equalsIgnoreCase("deleteOldUser"))
                 {
                     Help.showHelp("delete_old_user", (Player) sender, args);
+                } else if (args[0].equalsIgnoreCase("resetStockAll") && sender.hasPermission(P_ADMIN_EDIT_ALL))
+                {
+                    if (args.length == 2)
+                    {
+                        temp.addAll(ShopUtil.shopConfigFiles.keySet());
+                        AddToAutoCompleteIfValid(args[1]);
+                    }
+                } else if (args[0].equalsIgnoreCase("resetSalesLimit") && sender.hasPermission(P_ADMIN_SHOP_EDIT))
+                {
+                    if (args.length == 2)
+                    {
+                        for (Player online : Bukkit.getOnlinePlayers())
+                            temp.add(online.getName());
+                        AddToAutoCompleteIfValid(args[1]);
+                    }
                 } else {
                     Help.showHelp("main", (Player) sender, args);
                 }

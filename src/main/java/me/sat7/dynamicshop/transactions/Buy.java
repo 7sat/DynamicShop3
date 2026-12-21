@@ -31,6 +31,11 @@ public final class Buy
 
     public static void buy(String currency, Player player, String shopName, String tradeIdx, ItemStack itemStack, double priceSum, boolean infiniteStock)
     {
+        buy(currency, player, shopName, tradeIdx, itemStack, itemStack.getAmount(), priceSum, infiniteStock);
+    }
+
+    public static void buy(String currency, Player player, String shopName, String tradeIdx, ItemStack itemStack, int requestedAmount, double priceSum, boolean infiniteStock)
+    {
         Economy econ = null;
         CustomConfig data = ShopUtil.shopConfigFiles.get(shopName);
 
@@ -58,12 +63,12 @@ public final class Buy
             playerBalance = econ.getBalance(player);
         }
 
-            // 플레이어 당 거래량 제한 확인
+        // 플레이어 당 거래량 제한 확인
         int tradeIdxInt = Integer.parseInt(tradeIdx);
         int tradeLimitPerPlayer = ShopUtil.GetBuyLimitPerPlayer(shopName, tradeIdxInt);
         int playerTradingVolume = UserUtil.GetPlayerTradingVolume(player, shopName, HashUtil.GetItemHash(itemStack));
 
-        for (int i = 0; i < itemStack.getAmount(); i++)
+        for (int i = 0; i < requestedAmount; i++)
         {
             if (tradeLimitPerPlayer > 0 && tradeLimitPerPlayer <= playerTradingVolume + tradeAmount)
             {
@@ -157,24 +162,27 @@ public final class Buy
         }
 
         int leftAmount = tradeAmount;
-        int maxStackSize = itemStack.getType().getMaxStackSize();
+        int maxStackSize = Math.max(1, itemStack.getType().getMaxStackSize());
+        boolean inventoryFullNotified = false;
         while (leftAmount > 0)
         {
-            int giveAmount = maxStackSize;
-            if (giveAmount > leftAmount)
-                giveAmount = leftAmount;
+            int giveAmount = Math.min(maxStackSize, leftAmount);
+            ItemStack giveStack = itemStack.clone();
+            giveStack.setAmount(giveAmount);
 
-            itemStack.setAmount(giveAmount);
-
-            HashMap<Integer, ItemStack> leftOver = player.getInventory().addItem(itemStack);
-            if (leftOver.size() != 0)
+            HashMap<Integer, ItemStack> leftOver = player.getInventory().addItem(giveStack);
+            if (!leftOver.isEmpty())
             {
-                player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "MESSAGE.INVENTORY_FULL"));
+                if (!inventoryFullNotified)
+                {
+                    player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "MESSAGE.INVENTORY_FULL"));
+                    inventoryFullNotified = true;
+                }
                 Location loc = player.getLocation();
-
-                itemStack.setAmount(leftOver.get(0).getAmount());
-
-                player.getWorld().dropItem(loc, itemStack);
+                for (ItemStack drop : leftOver.values())
+                {
+                    player.getWorld().dropItem(loc, drop);
+                }
             }
 
             leftAmount -= giveAmount;
@@ -280,5 +288,26 @@ public final class Buy
                 }
             }
         }
+    }
+
+    /** 計算玩家背包目前可容納該物品的剩餘空間數量（用於 Shift+左鍵一次買滿多組）。 */
+    public static int getAvailableInventorySpace(Player player, ItemStack itemStack)
+    {
+        if (player == null || itemStack == null)
+            return 0;
+        int maxStack = Math.max(1, itemStack.getType().getMaxStackSize());
+        int space = 0;
+        for (ItemStack slot : player.getInventory().getStorageContents())
+        {
+            if (slot == null || slot.getType().isAir())
+            {
+                space += maxStack;
+            }
+            else if (ItemsUtil.isSimilarItem(slot, itemStack) && slot.getAmount() < maxStack)
+            {
+                space += (maxStack - slot.getAmount());
+            }
+        }
+        return space;
     }
 }

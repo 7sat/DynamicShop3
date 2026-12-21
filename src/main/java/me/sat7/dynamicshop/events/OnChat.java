@@ -153,6 +153,33 @@ public class OnChat implements Listener
                 case "btnAction":
                     StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".action", ChatColor.stripColor(message));
                     break;
+                case "btnIconMeta":
+                    String trimmed = ChatColor.stripColor(message).trim();
+                    if (trimmed.toLowerCase(java.util.Locale.ROOT).startsWith("head:"))
+                    {
+                        String val = trimmed.substring(5).trim();
+                        StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".icon", "PLAYER_HEAD");
+                        StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".itemStack", null);
+                        if (val.startsWith("http://") || val.startsWith("https://") || val.length() > 32)
+                        {
+                            StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".skullTexture", val);
+                            StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".skullOwner", null);
+                        }
+                        else
+                        {
+                            StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".skullOwner", val);
+                            StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".skullTexture", null);
+                        }
+                    }
+                    else
+                    {
+                        int cmdVal = Integer.parseInt(trimmed);
+                        if (cmdVal <= 0)
+                            StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".customModelData", null);
+                        else
+                            StartPage.ccStartPage.get().set("Buttons." + temp[1] + ".customModelData", cmdVal);
+                    }
+                    break;
             }
 
             StartPage.ccStartPage.save();

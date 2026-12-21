@@ -96,10 +96,15 @@ public final class StartPage extends InGameUI
                     tempList.add(t(player, "START_PAGE.ITEM_EDIT_LORE"));
                 }
 
-                ItemStack btn = new ItemStack(me.sat7.dynamicshop.utilities.ItemsUtil.MaterialOr(cs.getConfigurationSection(s).getString("icon"), Material.BARRIER));
+                ConfigurationSection btnSec = cs.getConfigurationSection(s);
+                String iconSpec = btnSec.getString("icon");
+                Material iconMat = (iconSpec != null && iconSpec.toLowerCase(java.util.Locale.ROOT).startsWith("head:"))
+                        ? Material.PLAYER_HEAD
+                        : ItemsUtil.MaterialOr(iconSpec, Material.BARRIER);
+                ItemStack btn = new ItemStack(iconMat);
                 ItemMeta meta;
 
-                if (cs.contains(s + ".itemStack"))
+                if (cs.contains(s + ".itemStack") && cs.get(s + ".itemStack") instanceof ItemMeta)
                 {
                     ItemMeta tempMeta = (ItemMeta) cs.get(s + ".itemStack"); // 저장된 메타 적용
                     meta = tempMeta.clone();
@@ -108,6 +113,11 @@ public final class StartPage extends InGameUI
                 {
                     meta = btn.getItemMeta();
                 }
+
+                String skullOwner = btnSec.getString("skullOwner");
+                String skullTexture = btnSec.getString("skullTexture");
+                Integer customModelData = btnSec.contains("customModelData") ? btnSec.getInt("customModelData") : null;
+                ItemsUtil.applyStartPageIconMeta(meta, iconSpec, skullOwner, skullTexture, customModelData);
 
                 meta.setDisplayName(name);
                 meta.setLore(tempList);
@@ -205,6 +215,9 @@ public final class StartPage extends InGameUI
                     StartPage.ccStartPage.get().set("Buttons." + e.getSlot() + ".lore", StartPage.ccStartPage.get().get("Buttons." + selectedIndex + ".lore"));
                     StartPage.ccStartPage.get().set("Buttons." + e.getSlot() + ".icon", StartPage.ccStartPage.get().get("Buttons." + selectedIndex + ".icon"));
                     StartPage.ccStartPage.get().set("Buttons." + e.getSlot() + ".itemStack", StartPage.ccStartPage.get().get("Buttons." + selectedIndex + ".itemStack"));
+                    StartPage.ccStartPage.get().set("Buttons." + e.getSlot() + ".skullOwner", StartPage.ccStartPage.get().get("Buttons." + selectedIndex + ".skullOwner"));
+                    StartPage.ccStartPage.get().set("Buttons." + e.getSlot() + ".skullTexture", StartPage.ccStartPage.get().get("Buttons." + selectedIndex + ".skullTexture"));
+                    StartPage.ccStartPage.get().set("Buttons." + e.getSlot() + ".customModelData", StartPage.ccStartPage.get().get("Buttons." + selectedIndex + ".customModelData"));
                     StartPage.ccStartPage.get().set("Buttons." + e.getSlot() + ".action", StartPage.ccStartPage.get().get("Buttons." + selectedIndex + ".action"));
 
                     if (StartPage.ccStartPage.get().getString("Buttons." + selectedIndex + ".action").length() > 0)

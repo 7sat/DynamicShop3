@@ -11,6 +11,17 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 import static me.sat7.dynamicshop.utilities.LangUtil.t;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
+import com.destroystokyo.paper.profile.ProfileProperty;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.inventory.meta.PotionMeta;
+import org.bukkit.inventory.meta.SkullMeta;
+
 public final class ItemsUtil
 {
     private ItemsUtil()
@@ -112,5 +123,128 @@ public final class ItemsUtil
         if (mat == null || mat.isLegacy() || !mat.isItem())
             return fallback;
         return mat;
+    }
+
+    /**
+     * 比較兩個物品是否為相同商品（修正 1.20.1+ / 1.21+ 藥水在 YAML 反序列化後
+     * CraftMetaPotion 的 isSimilar / toString 與玩家背包藥水不一致導致無法販售的問題）。
+     */
+    public static boolean isSimilarItem(ItemStack a, ItemStack b)
+    {
+        if (a == null || b == null)
+            return false;
+        if (a.getType() != b.getType())
+            return false;
+        if (a.isSimilar(b))
+            return true;
+
+        ItemMeta metaA = a.getItemMeta();
+        ItemMeta metaB = b.getItemMeta();
+        if (metaA == null && metaB == null)
+            return true;
+
+        if (metaA instanceof PotionMeta && metaB instanceof PotionMeta)
+        {
+            return isSamePotionMeta((PotionMeta) metaA, (PotionMeta) metaB);
+        }
+
+        return false;
+    }
+
+    private static boolean isSamePotionMeta(PotionMeta a, PotionMeta b)
+    {
+        if (!Objects.equals(a.getBasePotionType(), b.getBasePotionType()))
+            return false;
+
+        List<?> effA = a.hasCustomEffects() ? a.getCustomEffects() : java.util.Collections.emptyList();
+        List<?> effB = b.hasCustomEffects() ? b.getCustomEffects() : java.util.Collections.emptyList();
+        if (!effA.equals(effB))
+            return false;
+
+        if (!Objects.equals(a.getColor(), b.getColor()))
+            return false;
+
+        String nameA = a.hasDisplayName() ? a.getDisplayName() : null;
+        String nameB = b.hasDisplayName() ? b.getDisplayName() : null;
+        if (!Objects.equals(nameA, nameB))
+            return false;
+
+        List<String> loreA = a.hasLore() ? a.getLore() : java.util.Collections.emptyList();
+        List<String> loreB = b.hasLore() ? b.getLore() : java.util.Collections.emptyList();
+        if (!Objects.equals(loreA, loreB))
+            return false;
+
+        if (a.hasCustomModelData() != b.hasCustomModelData())
+            return false;
+        if (a.hasCustomModelData() && a.getCustomModelData() != b.getCustomModelData())
+            return false;
+
+        if (!Objects.equals(a.getEnchants(), b.getEnchants()))
+            return false;
+
+        return true;
+    }
+
+    /**
+     * 套用玩家頭顱（玩家名稱、UUID 或 Base64/URL 材質）與 CustomModelData 到按鈕 ItemMeta。
+     * 使用 Paper/Folia 原生 PlayerProfile API，不依賴 NMS。
+     */
+    public static void applyStartPageIconMeta(ItemMeta meta, String iconSpec, String skullOwner, String skullTexture, Integer customModelData)
+    {
+        if (meta == null)
+            return;
+
+        if (customModelData != null && customModelData > 0)
+        {
+            meta.setCustomModelData(customModelData);
+        }
+
+        if (meta instanceof SkullMeta)
+        {
+            SkullMeta skullMeta = (SkullMeta) meta;
+            String texture = skullTexture;
+            String owner = skullOwner;
+
+            // 支援 icon 簡寫：head:<playerName|base64|url>
+            if (iconSpec != null && iconSpec.toLowerCase(java.util.Locale.ROOT).startsWith("head:"))
+            {
+                String val = iconSpec.substring(5).trim();
+                if (val.startsWith("http://") || val.startsWith("https://") || val.length() > 32)
+                {
+                    if (texture == null || texture.isEmpty())
+                        texture = val;
+                }
+                else if (!val.isEmpty())
+                {
+                    if (owner == null || owner.isEmpty())
+                        owner = val;
+                }
+            }
+
+            if (texture != null && !texture.isEmpty())
+            {
+                String base64 = texture;
+                if (texture.startsWith("http://") || texture.startsWith("https://"))
+                {
+                    String json = "{\"textures\":{\"SKIN\":{\"url\":\"" + texture + "\"}}}";
+                    base64 = Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
+                }
+                PlayerProfile profile = Bukkit.createProfile(UUID.randomUUID());
+                profile.setProperty(new ProfileProperty("textures", base64));
+                skullMeta.setPlayerProfile(profile);
+            }
+            else if (owner != null && !owner.isEmpty())
+            {
+                try
+                {
+                    UUID parsedUuid = UUID.fromString(owner);
+                    skullMeta.setOwningPlayer(Bukkit.getOfflinePlayer(parsedUuid));
+                }
+                catch (IllegalArgumentException ignored)
+                {
+                    skullMeta.setOwningPlayer(Bukkit.getOfflinePlayer(owner));
+                }
+            }
+        }
     }
 }

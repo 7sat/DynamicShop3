@@ -511,6 +511,17 @@ public final class LangUtil
         ccLang.get().addDefault("JOB_POINTS", "Job Points");
         ccLang.get().addDefault("PLAYER_POINTS", "Player Points");
 
+        ccLang.get().addDefault("START_PAGE.EDIT_ICON_LORE", "§e좌클릭: 아이템 선택\n§e우클릭: 플레이어 머리 / CustomModelData 설정");
+        ccLang.get().addDefault("START_PAGE.ENTER_ICON_META", "CustomModelData 숫자(0=초기화) 또는 head:<플레이어이름|Base64|URL> 을 입력하세요.");
+        ccLang.get().addDefault("TRADE.SHIFT_CLICK_SELL_ALL", "§eShift+좌클릭: 인벤토리 전체 판매");
+        ccLang.get().addDefault("TRADE.SHIFT_CLICK_BUY_FILL", "§eShift+좌클릭: 인벤토리 가득 구매");
+        ccLang.get().addDefault("TRADE.GLOBAL_SALES_LIMIT_LEFT", "§e남은 판매 금액 한도: {num}");
+        ccLang.get().addDefault("MESSAGE.SALES_LIMIT_REACHED", "§c판매 금액 한도에 도달했습니다. 남은 한도: {num}");
+        ccLang.get().addDefault("MESSAGE.RESET_STOCK_ALL_DONE", "§a전체 상점 {shops}개({items}개 아이템)의 재고를 중앙값으로 초기화했습니다.");
+        ccLang.get().addDefault("MESSAGE.RESET_STOCK_SHOP_DONE", "§a상점 {shop}의 {items}개 아이템 재고를 중앙값으로 초기화했습니다.");
+        ccLang.get().addDefault("HELP.RESET_STOCK_ALL", "모든 상점(또는 지정 상점)의 재고를 중앙값으로 초기화합니다.");
+        ccLang.get().addDefault("HELP.SALES_LIMIT", "상점의 총 판매 금액 한도와 초기화 주기(시간, 0=영구)를 설정합니다.");
+
         ccLang.get().options().copyDefaults(true);
         ccLang.save();
     }
@@ -957,6 +968,17 @@ public final class LangUtil
         ccLang.get().addDefault("EXP_POINTS", "經驗值 (EXP)");
         ccLang.get().addDefault("JOB_POINTS", "職業點數 (Job Points)");
         ccLang.get().addDefault("PLAYER_POINTS", "玩家點數 (Player Points)");
+
+        ccLang.get().addDefault("START_PAGE.EDIT_ICON_LORE", "§e左鍵：選擇物品圖示\n§e右鍵：設定玩家頭顱 / CustomModelData");
+        ccLang.get().addDefault("START_PAGE.ENTER_ICON_META", "請輸入 CustomModelData 數字（0=清除）或 head:<玩家名稱|Base64|URL>。");
+        ccLang.get().addDefault("TRADE.SHIFT_CLICK_SELL_ALL", "§eShift+左鍵：販售背包內全部該物品");
+        ccLang.get().addDefault("TRADE.SHIFT_CLICK_BUY_FILL", "§eShift+左鍵：一次買滿背包空位");
+        ccLang.get().addDefault("TRADE.GLOBAL_SALES_LIMIT_LEFT", "§e剩餘可販售金額上限：{num}");
+        ccLang.get().addDefault("MESSAGE.SALES_LIMIT_REACHED", "§c已達販售金額上限！剩餘額度：{num}");
+        ccLang.get().addDefault("MESSAGE.RESET_STOCK_ALL_DONE", "§a已將所有商店（共 {shops} 個商店、{items} 項商品）的庫存重設為中位數。");
+        ccLang.get().addDefault("MESSAGE.RESET_STOCK_SHOP_DONE", "§a已將商店 {shop} 的 {items} 項商品庫存重設為中位數。");
+        ccLang.get().addDefault("HELP.RESET_STOCK_ALL", "將所有商店（或指定商店）的動態庫存重設為中位數。");
+        ccLang.get().addDefault("HELP.SALES_LIMIT", "設定商店販售金額上限與重設週期（小時，0 或省略為終身限制）。");
 
         ccLang.get().options().copyDefaults(true);
         ccLang.save();
@@ -1405,6 +1427,17 @@ public final class LangUtil
         ccLang.get().addDefault("EXP_POINTS", "Exp Points");
         ccLang.get().addDefault("JOB_POINTS", "Job Points");
         ccLang.get().addDefault("PLAYER_POINTS", "Player Points");
+
+        ccLang.get().addDefault("START_PAGE.EDIT_ICON_LORE", "§eLMB: Choose item icon\n§eRMB: Set player head / CustomModelData");
+        ccLang.get().addDefault("START_PAGE.ENTER_ICON_META", "Enter a CustomModelData integer (0 to clear) or head:<playerName|Base64|URL>.");
+        ccLang.get().addDefault("TRADE.SHIFT_CLICK_SELL_ALL", "§eShift+LMB: Sell all in inventory");
+        ccLang.get().addDefault("TRADE.SHIFT_CLICK_BUY_FILL", "§eShift+LMB: Fill inventory");
+        ccLang.get().addDefault("TRADE.GLOBAL_SALES_LIMIT_LEFT", "§eRemaining sales limit: {num}");
+        ccLang.get().addDefault("MESSAGE.SALES_LIMIT_REACHED", "§cYou have reached your sales limit! Remaining: {num}");
+        ccLang.get().addDefault("MESSAGE.RESET_STOCK_ALL_DONE", "§aReset stock to median across {shops} shop(s) ({items} item(s)).");
+        ccLang.get().addDefault("MESSAGE.RESET_STOCK_SHOP_DONE", "§aReset stock to median for shop {shop} ({items} item(s)).");
+        ccLang.get().addDefault("HELP.RESET_STOCK_ALL", "Resets every dynamic item's stock to its median in all shops (or a specific shop).");
+        ccLang.get().addDefault("HELP.SALES_LIMIT", "Sets the total sales money limit for this shop and reset interval in hours (0 = lifetime).");
 
         ccLang.get().options().copyDefaults(true);
         ccLang.save();

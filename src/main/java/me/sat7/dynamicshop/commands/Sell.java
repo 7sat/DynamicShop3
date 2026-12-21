@@ -88,7 +88,7 @@ public class Sell implements CommandExecutor
         }
         else if (args[0].equalsIgnoreCase("all"))
         {
-            ArrayList<String> temp = new ArrayList<>();
+            ArrayList<ItemStack> processed = new ArrayList<>();
             double sum = 0;
 
             for (ItemStack stack : player.getInventory().getStorageContents())
@@ -96,12 +96,21 @@ public class Sell implements CommandExecutor
                 if (stack == null || stack.getType().isAir())
                     continue;
 
-                String hash = HashUtil.GetItemHash(stack);
-                if (temp.contains(hash))
+                boolean alreadyProcessed = false;
+                for (ItemStack seen : processed)
+                {
+                    if (me.sat7.dynamicshop.utilities.ItemsUtil.isSimilarItem(seen, stack))
+                    {
+                        alreadyProcessed = true;
+                        break;
+                    }
+                }
+                if (alreadyProcessed)
                     continue;
 
+                ItemStack snapshot = stack.clone();
                 sum += DynaShopAPI.QuickSell(player, stack, false);
-                temp.add(hash);
+                processed.add(snapshot);
             }
 
             if (sum == 0)

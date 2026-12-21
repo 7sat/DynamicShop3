@@ -10,8 +10,14 @@ Shop.DeliveryChargeMin: 1
 Shop.DeliveryChargeMax: 25
 Shop.NumberOfPlayer: 10
 Shop.UseLegacyStockStabilization: false
+Shop.GlobalSalesLimit.Enable: false
+Shop.GlobalSalesLimit.Amount: 0.0
+Shop.GlobalSalesLimit.IntervalHours: 24
 UI.DisplayStockAsStack: false
 UI.OpenStartPageWhenClickCloseButton: true
+UI.CloseButtonCommand: ''
+UI.EnableBulkTrade: true
+UI.BulkBuyMaxStacks: 36
 UI.CloseButtonIcon : BARRIER
 UI.PageButtonIcon : PAPER
 UI.ShopInfoButtonIcon : OAK_SIGN
@@ -30,6 +36,12 @@ Log.LogFileNameFormat: MM_dd_yyyy
 Log.CullLogs: true
 Log.LogCullAgeMinutes: 7200
 Log.LogCullTimeMinutes: 120
+DiscordSRV.Enable: false
+DiscordSRV.Channel: global
+DiscordSRV.LogBuy: true
+DiscordSRV.LogSell: true
+DiscordSRV.BuyFormat: ':shopping_cart: **{player}** bought **{amount}x {item}** from **{shop}** for **{price}** ({currency})'
+DiscordSRV.SellFormat: ':moneybag: **{player}** sold **{amount}x {item}** to **{shop}** for **{price}** ({currency})'
 ShopYmlBackup.Enable: true
 ShopYmlBackup.IntervalMinutes: 60
 ShopYmlBackup.CullAgeMinutes: 300

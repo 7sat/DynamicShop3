@@ -46,8 +46,23 @@ public final class StartPageSettings extends InGameUI
         CreateButton(NAME, Material.BOOK, t(player, "START_PAGE.EDIT_NAME"), ""); // 이름 버튼
         CreateButton(LORE, Material.BOOK, t(player, "START_PAGE.EDIT_LORE"), ""); // 설명 버튼
 
-        // 아이콘 버튼
-        CreateButton(ICON, Material.getMaterial(StartPage.ccStartPage.get().getString("Buttons." + slotIndex + ".icon")), t(player, "START_PAGE.EDIT_ICON"), "");
+        // 아이콘 버튼（支援玩家頭顱與 CustomModelData）
+        String iconSpec = StartPage.ccStartPage.get().getString("Buttons." + slotIndex + ".icon");
+        Material iconMat = (iconSpec != null && iconSpec.toLowerCase(java.util.Locale.ROOT).startsWith("head:"))
+                ? Material.PLAYER_HEAD
+                : me.sat7.dynamicshop.utilities.ItemsUtil.MaterialOr(iconSpec, Material.BARRIER);
+        org.bukkit.inventory.ItemStack iconBtn = CreateButton(ICON, iconMat, t(player, "START_PAGE.EDIT_ICON"), t(player, "START_PAGE.EDIT_ICON_LORE"));
+        if (iconBtn != null && iconBtn.getItemMeta() != null)
+        {
+            org.bukkit.inventory.meta.ItemMeta iconMeta = iconBtn.getItemMeta();
+            String skullOwner = StartPage.ccStartPage.get().getString("Buttons." + slotIndex + ".skullOwner");
+            String skullTexture = StartPage.ccStartPage.get().getString("Buttons." + slotIndex + ".skullTexture");
+            Integer cmdVal = StartPage.ccStartPage.get().contains("Buttons." + slotIndex + ".customModelData")
+                    ? StartPage.ccStartPage.get().getInt("Buttons." + slotIndex + ".customModelData") : null;
+            me.sat7.dynamicshop.utilities.ItemsUtil.applyStartPageIconMeta(iconMeta, iconSpec, skullOwner, skullTexture, cmdVal);
+            iconBtn.setItemMeta(iconMeta);
+            inventory.setItem(ICON, iconBtn);
+        }
 
         String cmdString = StartPage.ccStartPage.get().getString("Buttons." + slotIndex + ".action");
         CreateButton(CMD, Material.REDSTONE_TORCH, t(player, "START_PAGE.EDIT_ACTION"), cmdString == null || cmdString.isEmpty() ? null : "§7/" + cmdString); // 액션 버튼
@@ -93,11 +108,21 @@ public final class StartPageSettings extends InGameUI
             UserUtil.userTempData.put(uuid,"waitforInput" + "btnLore");
             OnChat.WaitForInput(player);
         }
-        //아이콘
+        //아이콘（左鍵開物品清單，右鍵輸入玩家頭顱或 CustomModelData）
         else if (e.getSlot() == ICON)
         {
             UserUtil.userInteractItem.put(player.getUniqueId(), "startPage/" + slotIndex);
-            DynaShopAPI.openItemPalette(player, 1, "", slotIndex, 1, "");
+            if (e.isRightClick())
+            {
+                player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "START_PAGE.ENTER_ICON_META"));
+                ShopUtil.closeInventoryWithDelay(player);
+                UserUtil.userTempData.put(uuid, "waitforInput" + "btnIconMeta");
+                OnChat.WaitForInput(player);
+            }
+            else
+            {
+                DynaShopAPI.openItemPalette(player, 1, "", slotIndex, 1, "");
+            }
         }
         //액션
         else if (e.getSlot() == CMD)

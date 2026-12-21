@@ -20,6 +20,8 @@ public class CMDManager
     public static CopyShop copyShop;
     public static SetDefaultShop setDefaultShop;
     public static SetTax setTax;
+    public static ResetStockAll resetStockAll;
+    public static ResetSalesLimit resetSalesLimit;
 
     public static Account account;
     public static Add add;
@@ -42,6 +44,7 @@ public class CMDManager
     public static ItemInfo itemInfo;
     public static ResetTradingVolume resetTradingVolume;
     public static Background background;
+    public static SalesLimit salesLimit;
 
     public static void Init()
     {
@@ -60,6 +63,8 @@ public class CMDManager
         setDefaultShop = new SetDefaultShop();
         setTax = new SetTax();
         itemInfo = new ItemInfo();
+        resetStockAll = new ResetStockAll();
+        resetSalesLimit = new ResetSalesLimit();
 
         CMDHashMap.put("cmdhelp", commandHelp);
         CMDHashMap.put("createshop", createShop);
@@ -73,6 +78,8 @@ public class CMDManager
         CMDHashMap.put("setdefaultshop", setDefaultShop);
         CMDHashMap.put("settax", setTax);
         CMDHashMap.put("iteminfo", itemInfo);
+        CMDHashMap.put("resetstockall", resetStockAll);
+        CMDHashMap.put("resetsaleslimit", resetSalesLimit);
 
         // ds shop
         account = new Account();
@@ -95,6 +102,7 @@ public class CMDManager
         command = new Command();
         resetTradingVolume = new ResetTradingVolume();
         background = new Background();
+        salesLimit = new SalesLimit();
 
         CMDHashMap.put("account", account);
         CMDHashMap.put("add", add);
@@ -116,6 +124,7 @@ public class CMDManager
         CMDHashMap.put("command", command);
         CMDHashMap.put("resettradingvolume", resetTradingVolume);
         CMDHashMap.put("background", background);
+        CMDHashMap.put("saleslimit", salesLimit);
     }
 
     public static void RunCMD(String key, String[] args, CommandSender sender)

@@ -2,7 +2,7 @@ name: DynamicShop
 version: ${project.version}
 main: me.sat7.dynamicshop.DynamicShop
 depend: [Vault]
-softdepend: [PlaceholderAPI, Jobs, PlayerPoints]
+softdepend: [PlaceholderAPI, Jobs, PlayerPoints, DiscordSRV]
 api-version: '1.21'
 folia-supported: true
 authors: [sat7, jpenilla, Multitallented, Chris6ix, KevinDaGame, FlorianKoerner, Kapitowa, LincolnJota, CreamGod45]

@@ -56,6 +56,7 @@ public final class ItemTrade extends InGameUI
     private ItemMeta itemMeta;
 
     private int[] tradeUI_default;
+    private final int[] slotAmounts = new int[18];
 
     public Inventory getGui(Player player, String shopName, String tradeIdx)
     {
@@ -190,8 +191,38 @@ public final class ItemTrade extends InGameUI
                 }
                 else
                 {
-                    ItemStack tempIS = new ItemStack(e.getCurrentItem().getType(), e.getCurrentItem().getAmount());
-                    tempIS.setItemMeta((ItemMeta) data.get().get(tradeIdx + ".itemStack"));
+                    ItemStack tempIS = new ItemStack(e.getCurrentItem().getType(), 1);
+                    ItemMeta savedMeta = (ItemMeta) data.get().get(tradeIdx + ".itemStack");
+                    if (savedMeta != null)
+                    {
+                        tempIS.setItemMeta(savedMeta.clone());
+                    }
+
+                    int slot = e.getSlot();
+                    int tradeAmount = (slot >= 0 && slot < slotAmounts.length && slotAmounts[slot] > 0)
+                            ? slotAmounts[slot]
+                            : e.getCurrentItem().getAmount();
+
+                    boolean isSellSlot = slot <= 10;
+                    if (ConfigUtil.GetEnableBulkTrade() && e.isShiftClick() && e.isLeftClick())
+                    {
+                        if (isSellSlot)
+                        {
+                            tradeAmount = Sell.GetPlayerItemCount(player, tempIS);
+                        }
+                        else
+                        {
+                            int maxStack = Math.max(1, tempIS.getType().getMaxStackSize());
+                            int maxBulk = ConfigUtil.GetBulkBuyMaxStacks() * maxStack;
+                            int freeSpace = Buy.getAvailableInventorySpace(player, tempIS);
+                            tradeAmount = Math.min(freeSpace, maxBulk);
+                            if (tradeAmount <= 0)
+                            {
+                                player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "MESSAGE.INVENTORY_FULL"));
+                                return;
+                            }
+                        }
+                    }
 
                     // 무한재고&고정가격
                     boolean infiniteStock = data.get().getInt(tradeIdx + ".stock") <= 0;
@@ -208,10 +239,10 @@ public final class ItemTrade extends InGameUI
                         }
                     }
 
-                    if (e.getSlot() <= 10)
-                        Sell(optionS, tempIS, deliveryCharge, infiniteStock);
+                    if (isSellSlot)
+                        Sell(optionS, tempIS, tradeAmount, deliveryCharge, infiniteStock);
                     else
-                        Buy(optionS, tempIS, deliveryCharge, infiniteStock);
+                        Buy(optionS, tempIS, tradeAmount, deliveryCharge, infiniteStock);
                 }
             }
         }
@@ -352,10 +383,14 @@ public final class ItemTrade extends InGameUI
         int idx = sell ? 2 : 11;
         for (int i = 1; i < 8; i++)
         {
-            int amount = Math.min(64, amountArray[i - 1]);
+            int amount = Math.max(1, amountArray[i - 1]);
+            slotAmounts[idx] = amount;
+            int displayAmount = Math.min(64, amount);
 
-            ItemStack itemStack = new ItemStack(me.sat7.dynamicshop.utilities.ItemsUtil.MaterialOr(material, Material.BARRIER), amount);
-            itemStack.setItemMeta((ItemMeta) shopData.get(tradeIdx + ".itemStack"));
+            ItemStack itemStack = new ItemStack(me.sat7.dynamicshop.utilities.ItemsUtil.MaterialOr(material, Material.BARRIER), displayAmount);
+            ItemMeta savedMeta = (ItemMeta) shopData.get(tradeIdx + ".itemStack");
+            if (savedMeta != null)
+                itemStack.setItemMeta(savedMeta.clone());
             ItemMeta meta = itemStack.getItemMeta();
 
             int stock = shopData.getInt(tradeIdx + ".stock");
@@ -456,6 +491,16 @@ public final class ItemTrade extends InGameUI
                     stockText += "\n";
                 stockText += tradeLimitString;
             }
+            if (sell)
+            {
+                double remainingSalesLimit = UserUtil.GetRemainingSalesLimit(player, shopName);
+                if (Double.isFinite(remainingSalesLimit))
+                {
+                    if (!stockText.isEmpty())
+                        stockText += "\n";
+                    stockText += t(player, "TRADE.GLOBAL_SALES_LIMIT_LEFT").replace("{num}", n(remainingSalesLimit));
+                }
+            }
 
             // 배달비
             String deliveryChargeText = "";
@@ -472,6 +517,11 @@ public final class ItemTrade extends InGameUI
 
             String tradeLoreText = sell ? t(player, "TRADE.CLICK_TO_SELL") : t(player, "TRADE.CLICK_TO_BUY");
             tradeLoreText = tradeLoreText.replace("{amount}", n(amount));
+
+            if (ConfigUtil.GetEnableBulkTrade())
+            {
+                tradeLoreText += "\n" + (sell ? t(player, "TRADE.SHIFT_CLICK_SELL_ALL") : t(player, "TRADE.SHIFT_CLICK_BUY_FILL"));
+            }
 
             if (player.hasPermission(P_ADMIN_SHOP_EDIT))
             {
@@ -501,7 +551,7 @@ public final class ItemTrade extends InGameUI
         }
     }
 
-    private void Sell(ConfigurationSection options, ItemStack itemStack, int deliveryCharge, boolean infiniteStock)
+    private void Sell(ConfigurationSection options, ItemStack itemStack, int tradeAmount, int deliveryCharge, boolean infiniteStock)
     {
         String permission = options.getString("permission");
         if (permission != null && permission.length() > 0 && !player.hasPermission(permission) && !player.hasPermission(permission + ".sell"))
@@ -510,10 +560,10 @@ public final class ItemTrade extends InGameUI
             return;
         }
 
-        Sell.sell(ShopUtil.GetCurrency(shopData), player, shopName, tradeIdx, itemStack, -deliveryCharge, infiniteStock);
+        Sell.sell(ShopUtil.GetCurrency(shopData), player, shopName, tradeIdx, itemStack, tradeAmount, -deliveryCharge, infiniteStock);
     }
 
-    private void Buy(ConfigurationSection options, ItemStack itemStack, int deliveryCharge, boolean infiniteStock)
+    private void Buy(ConfigurationSection options, ItemStack itemStack, int tradeAmount, int deliveryCharge, boolean infiniteStock)
     {
         String permission = options.getString("permission");
         if (permission != null && permission.length() > 0 && !player.hasPermission(permission) && !player.hasPermission(permission + ".buy"))
@@ -522,7 +572,7 @@ public final class ItemTrade extends InGameUI
             return;
         }
 
-        Buy.buy(ShopUtil.GetCurrency(shopData), player, shopName, tradeIdx, itemStack, deliveryCharge, infiniteStock);
+        Buy.buy(ShopUtil.GetCurrency(shopData), player, shopName, tradeIdx, itemStack, tradeAmount, deliveryCharge, infiniteStock);
     }
 
     @Override

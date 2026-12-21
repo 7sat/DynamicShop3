@@ -142,10 +142,48 @@ public final class UserUtil
     // - 유저의 데이터는 [상점+hash] 로 관리.
     public static final HashMap<String, HashMap<String, HashMap<UUID, Integer>>> tradingVolume = new HashMap<>();
 
+    // 全域與單商店販售金額上限追蹤（#87）
+    public static final Map<UUID, Double> globalSalesEarned = new java.util.concurrent.ConcurrentHashMap<>();
+    public static final Map<String, Map<UUID, Double>> shopSalesEarned = new java.util.concurrent.ConcurrentHashMap<>();
+    public static long globalSalesNextReset = 0L;
+
     public static void LoadTradeLimitDataFromYML()
     {
+        globalSalesEarned.clear();
+        shopSalesEarned.clear();
+        globalSalesNextReset = ccUser.get().getLong("GlobalSalesLimit.nextReset", 0L);
+
         for (String uuid : ccUser.get().getKeys(false))
         {
+            UUID parsedUuid;
+            try
+            {
+                parsedUuid = UUID.fromString(uuid);
+            }
+            catch (IllegalArgumentException ignored)
+            {
+                continue;
+            }
+
+            double globalEarned = ccUser.get().getDouble(uuid + ".globalSalesEarned", 0.0);
+            if (globalEarned > 0.0)
+            {
+                globalSalesEarned.put(parsedUuid, globalEarned);
+            }
+
+            ConfigurationSection shopSalesSec = ccUser.get().getConfigurationSection(uuid + ".shopSalesEarned");
+            if (shopSalesSec != null)
+            {
+                for (String shopName : shopSalesSec.getKeys(false))
+                {
+                    double val = shopSalesSec.getDouble(shopName, 0.0);
+                    if (val > 0.0)
+                    {
+                        shopSalesEarned.computeIfAbsent(shopName, k -> new java.util.concurrent.ConcurrentHashMap<>()).put(parsedUuid, val);
+                    }
+                }
+            }
+
             ConfigurationSection userDataSection = ccUser.get().getConfigurationSection(uuid + ".tradingVolume");
             if (userDataSection == null)
                 continue;
@@ -164,20 +202,47 @@ public final class UserUtil
                     if (!tradingVolume.get(shopName).containsKey(itemHash))
                         tradingVolume.get(shopName).put(itemHash, new HashMap<>());
 
-                    tradingVolume.get(shopName).get(itemHash).put(UUID.fromString(uuid), shopDataSection.getInt(itemHash));
+                    tradingVolume.get(shopName).get(itemHash).put(parsedUuid, shopDataSection.getInt(itemHash));
                 }
             }
         }
     }
     public static void SaveTradeLimitDataToYML()
     {
+        ccUser.get().set("GlobalSalesLimit.nextReset", globalSalesNextReset);
+
         for (String uuid : ccUser.get().getKeys(false))
         {
-            ConfigurationSection userDataSection = ccUser.get().getConfigurationSection(uuid + ".tradingVolume");
-            if (userDataSection == null)
+            if (uuid.equals("GlobalSalesLimit"))
                 continue;
 
-            ccUser.get().set(uuid + ".tradingVolume", null);
+            if (ccUser.get().contains(uuid + ".tradingVolume"))
+                ccUser.get().set(uuid + ".tradingVolume", null);
+            if (ccUser.get().contains(uuid + ".globalSalesEarned"))
+                ccUser.get().set(uuid + ".globalSalesEarned", null);
+            if (ccUser.get().contains(uuid + ".shopSalesEarned"))
+                ccUser.get().set(uuid + ".shopSalesEarned", null);
+        }
+
+        for (Map.Entry<UUID, Double> entry : globalSalesEarned.entrySet())
+        {
+            if (entry.getValue() != null && entry.getValue() > 0.0)
+            {
+                ccUser.get().set(entry.getKey() + ".globalSalesEarned", entry.getValue());
+            }
+        }
+
+        for (Map.Entry<String, Map<UUID, Double>> shopEntry : shopSalesEarned.entrySet())
+        {
+            if (!ShopUtil.shopConfigFiles.containsKey(shopEntry.getKey()))
+                continue;
+            for (Map.Entry<UUID, Double> uuidEntry : shopEntry.getValue().entrySet())
+            {
+                if (uuidEntry.getValue() != null && uuidEntry.getValue() > 0.0)
+                {
+                    ccUser.get().set(uuidEntry.getKey() + ".shopSalesEarned." + shopEntry.getKey(), uuidEntry.getValue());
+                }
+            }
         }
 
         for (Map.Entry<String, HashMap<String, HashMap<UUID, Integer>>> shopMap : tradingVolume.entrySet())
@@ -201,8 +266,111 @@ public final class UserUtil
     }
     public static void RepetitiveTask()
     {
+        CheckSalesLimitTimers();
         SaveTradeLimitDataToYML();
         ccUser.saveAsync();
+    }
+
+    /** 檢查全域與各商店販售上限計時器，到期則歸零並推進下次重設時間。 */
+    public static void CheckSalesLimitTimers()
+    {
+        long now = System.currentTimeMillis();
+        if (ConfigUtil.GetGlobalSalesLimitEnable() && ConfigUtil.GetGlobalSalesLimitAmount() > 0)
+        {
+            int intervalHours = ConfigUtil.GetGlobalSalesLimitIntervalHours();
+            if (intervalHours > 0)
+            {
+                long intervalMs = (long) intervalHours * 3600L * 1000L;
+                if (globalSalesNextReset <= 0L)
+                {
+                    globalSalesNextReset = now + intervalMs;
+                }
+                else if (now >= globalSalesNextReset)
+                {
+                    globalSalesEarned.clear();
+                    globalSalesNextReset = now + intervalMs;
+                }
+            }
+        }
+
+        for (String shopName : ShopUtil.shopConfigFiles.keySet())
+        {
+            double shopLimit = ShopUtil.GetShopSalesLimitAmount(shopName);
+            if (shopLimit <= 0)
+                continue;
+            long intervalMs = ShopUtil.GetShopSalesLimitInterval(shopName);
+            if (intervalMs <= 0)
+                continue;
+            long nextTimer = ShopUtil.GetShopSalesLimitNextTimer(shopName);
+            if (nextTimer <= 0L)
+            {
+                ShopUtil.SetShopSalesLimitNextTimer(shopName, now + intervalMs);
+            }
+            else if (now >= nextTimer)
+            {
+                shopSalesEarned.remove(shopName);
+                ShopUtil.SetShopSalesLimitNextTimer(shopName, now + intervalMs);
+            }
+        }
+    }
+
+    /** 回傳玩家目前在指定商店（同時考量全域與單商店上限）剩餘可販售金額；Double.POSITIVE_INFINITY 表示無限制。 */
+    public static double GetRemainingSalesLimit(Player player, String shopName)
+    {
+        if (player == null)
+            return Double.POSITIVE_INFINITY;
+
+        CheckSalesLimitTimers();
+        UUID uuid = player.getUniqueId();
+        double remaining = Double.POSITIVE_INFINITY;
+
+        if (ConfigUtil.GetGlobalSalesLimitEnable())
+        {
+            double globalLimit = ConfigUtil.GetGlobalSalesLimitAmount();
+            if (globalLimit > 0)
+            {
+                double earned = globalSalesEarned.getOrDefault(uuid, 0.0);
+                remaining = Math.min(remaining, Math.max(0.0, globalLimit - earned));
+            }
+        }
+
+        double shopLimit = ShopUtil.GetShopSalesLimitAmount(shopName);
+        if (shopLimit > 0)
+        {
+            Map<UUID, Double> map = shopSalesEarned.get(shopName);
+            double earned = map == null ? 0.0 : map.getOrDefault(uuid, 0.0);
+            remaining = Math.min(remaining, Math.max(0.0, shopLimit - earned));
+        }
+
+        return remaining;
+    }
+
+    /** 記錄玩家於販售成功後獲得的金額（同時累加到全域與單商店計數）。 */
+    public static void AddPlayerSalesEarned(Player player, String shopName, double amount)
+    {
+        if (player == null || amount <= 0)
+            return;
+
+        UUID uuid = player.getUniqueId();
+        if (ConfigUtil.GetGlobalSalesLimitEnable() && ConfigUtil.GetGlobalSalesLimitAmount() > 0)
+        {
+            globalSalesEarned.merge(uuid, amount, Double::sum);
+        }
+        if (ShopUtil.GetShopSalesLimitAmount(shopName) > 0)
+        {
+            shopSalesEarned.computeIfAbsent(shopName, k -> new java.util.concurrent.ConcurrentHashMap<>())
+                    .merge(uuid, amount, Double::sum);
+        }
+    }
+
+    public static void ClearGlobalSalesLimitData()
+    {
+        globalSalesEarned.clear();
+    }
+
+    public static void ClearGlobalSalesLimitData(UUID player)
+    {
+        globalSalesEarned.remove(player);
     }
 
     public static int GetPlayerTradingVolume(Player player, String shopName, String hash)
@@ -271,6 +439,7 @@ public final class UserUtil
 
     public static void ClearTradeLimitData(String shopName)
     {
+        shopSalesEarned.remove(shopName);
         if (!tradingVolume.containsKey(shopName))
             return;
 
@@ -278,6 +447,10 @@ public final class UserUtil
     }
     public static void ClearTradeLimitData(UUID player, String shopName)
     {
+        Map<UUID, Double> shopSales = shopSalesEarned.get(shopName);
+        if (shopSales != null)
+            shopSales.remove(player);
+
         for (Map.Entry<String, HashMap<String, HashMap<UUID, Integer>>> shopMap : tradingVolume.entrySet())
         {
             if (!shopMap.getKey().equals(shopName))
@@ -285,13 +458,7 @@ public final class UserUtil
 
             for (Map.Entry<String, HashMap<UUID, Integer>> itemMap : tradingVolume.get(shopMap.getKey()).entrySet())
             {
-                for (Map.Entry<UUID, Integer> uuidMap : tradingVolume.get(shopMap.getKey()).get(itemMap.getKey()).entrySet())
-                {
-                    if (uuidMap.getKey().equals(player))
-                    {
-                        tradingVolume.get(shopMap.getKey()).get(itemMap.getKey()).remove(player);
-                    }
-                }
+                tradingVolume.get(shopMap.getKey()).get(itemMap.getKey()).remove(player);
             }
         }
     }
@@ -316,6 +483,10 @@ public final class UserUtil
 
     public static void OnRenameShop(String shopName, String newName)
     {
+        Map<UUID, Double> sales = shopSalesEarned.remove(shopName);
+        if (sales != null)
+            shopSalesEarned.put(newName, sales);
+
         if (!tradingVolume.containsKey(shopName) || tradingVolume.get(shopName) == null)
             return;
 
@@ -324,6 +495,16 @@ public final class UserUtil
     }
     public static void OnMergeShop(String shopA, String shopB)
     {
+        Map<UUID, Double> salesB = shopSalesEarned.remove(shopB);
+        if (salesB != null)
+        {
+            Map<UUID, Double> salesA = shopSalesEarned.computeIfAbsent(shopA, k -> new java.util.concurrent.ConcurrentHashMap<>());
+            for (Map.Entry<UUID, Double> e : salesB.entrySet())
+            {
+                salesA.merge(e.getKey(), e.getValue(), Double::sum);
+            }
+        }
+
         if (!tradingVolume.containsKey(shopB) || tradingVolume.get(shopB) == null)
             return;
 

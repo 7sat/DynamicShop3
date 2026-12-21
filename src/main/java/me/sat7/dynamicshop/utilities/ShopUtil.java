@@ -16,6 +16,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 
 import me.sat7.dynamicshop.DynamicShop;
 import me.sat7.dynamicshop.constants.Constants;
@@ -245,18 +246,29 @@ public final class ShopUtil
             if (!data.get().contains(s + ".value"))
                 continue; // 장식용임
 
-            if (data.get().getString(s + ".mat").equals(item.getType().toString()))
+            if (item.getType().toString().equals(data.get().getString(s + ".mat")))
             {
-                String metaStr = data.get().getString(s + ".itemStack");
-
-                if (metaStr == null && !item.hasItemMeta())
+                Object rawMeta = data.get().get(s + ".itemStack");
+                if (rawMeta == null)
                 {
-                    return Integer.parseInt(s);
+                    if (!item.hasItemMeta())
+                        return Integer.parseInt(s);
+                    ItemStack plainShopItem = new ItemStack(item.getType());
+                    if (ItemsUtil.isSimilarItem(plainShopItem, item))
+                        return Integer.parseInt(s);
                 }
-
-                if (metaStr != null && metaStr.equals(item.getItemMeta().toString()))
+                else if (rawMeta instanceof ItemMeta)
                 {
-                    return Integer.parseInt(s);
+                    ItemStack shopItem = new ItemStack(item.getType());
+                    shopItem.setItemMeta((ItemMeta) rawMeta);
+                    if (ItemsUtil.isSimilarItem(shopItem, item))
+                        return Integer.parseInt(s);
+                }
+                else
+                {
+                    String metaStr = String.valueOf(rawMeta);
+                    if (item.hasItemMeta() && metaStr.equals(item.getItemMeta().toString()))
+                        return Integer.parseInt(s);
                 }
             }
         }
@@ -1202,6 +1214,7 @@ public final class ShopUtil
             randomStockTimer = 0;
         }
         //DynamicShop.console.sendMessage("debug... " + randomStockTimer);
+        UserUtil.CheckSalesLimitTimers();
 
         for(Map.Entry<String, CustomConfig> entry : shopConfigFiles.entrySet())
         {
@@ -1293,6 +1306,119 @@ public final class ShopUtil
             if(somethingIsChanged)
                 data.save();
         }
+    }
+
+    /** 將單一商店所有動態商品的庫存重設為中位數，回傳重設的商品數。 */
+    public static int resetStockToMedian(String shopName)
+    {
+        CustomConfig data = shopConfigFiles.get(shopName);
+        if (data == null || data.get() == null)
+            return 0;
+
+        int count = 0;
+        for (String key : data.get().getKeys(false))
+        {
+            try
+            {
+                Integer.parseInt(key);
+            }
+            catch (NumberFormatException ignored)
+            {
+                continue;
+            }
+
+            if (!data.get().contains(key + ".value"))
+                continue;
+
+            int stock = data.get().getInt(key + ".stock");
+            int median = data.get().getInt(key + ".median");
+            if (stock <= 0 || median <= 0)
+                continue;
+
+            if (stock != median)
+            {
+                data.get().set(key + ".stock", median);
+            }
+            count++;
+        }
+
+        if (count > 0)
+        {
+            data.save();
+            shopDirty.put(shopName, false);
+        }
+        return count;
+    }
+
+    /** 將所有商店所有動態商品的庫存重設為中位數，回傳 {影響商店數, 重設商品數}。 */
+    public static int[] resetAllStockToMedian()
+    {
+        int shopCount = 0;
+        int itemCount = 0;
+        for (String shopName : new ArrayList<>(shopConfigFiles.keySet()))
+        {
+            int reset = resetStockToMedian(shopName);
+            if (reset > 0)
+            {
+                shopCount++;
+                itemCount += reset;
+            }
+        }
+        return new int[]{shopCount, itemCount};
+    }
+
+    public static double GetShopSalesLimitAmount(String shopName)
+    {
+        CustomConfig data = shopConfigFiles.get(shopName);
+        if (data == null || data.get() == null)
+            return 0.0;
+        return data.get().getDouble("Options.salesLimit.amount", 0.0);
+    }
+
+    /** 單位：毫秒；0 代表終身限制（不自動重設）。 */
+    public static long GetShopSalesLimitInterval(String shopName)
+    {
+        CustomConfig data = shopConfigFiles.get(shopName);
+        if (data == null || data.get() == null)
+            return 0L;
+        return data.get().getLong("Options.salesLimit.interval", 0L);
+    }
+
+    public static long GetShopSalesLimitNextTimer(String shopName)
+    {
+        CustomConfig data = shopConfigFiles.get(shopName);
+        if (data == null || data.get() == null)
+            return 0L;
+        return data.get().getLong("Options.salesLimit.nextTimer", 0L);
+    }
+
+    public static void SetShopSalesLimitNextTimer(String shopName, long nextTimer)
+    {
+        CustomConfig data = shopConfigFiles.get(shopName);
+        if (data == null || data.get() == null)
+            return;
+        data.get().set("Options.salesLimit.nextTimer", nextTimer);
+        shopDirty.put(shopName, true);
+    }
+
+    public static void SetShopSalesLimit(String shopName, double amount, int intervalHours)
+    {
+        CustomConfig data = shopConfigFiles.get(shopName);
+        if (data == null || data.get() == null)
+            return;
+        if (amount <= 0)
+        {
+            data.get().set("Options.salesLimit", null);
+        }
+        else
+        {
+            long intervalMs = intervalHours > 0 ? (long) intervalHours * 3600L * 1000L : 0L;
+            long nextTimer = intervalMs > 0 ? System.currentTimeMillis() + intervalMs : 0L;
+            data.get().set("Options.salesLimit.amount", amount);
+            data.get().set("Options.salesLimit.interval", intervalMs);
+            data.get().set("Options.salesLimit.nextTimer", nextTimer);
+        }
+        data.save();
     }
 
     public static boolean CheckShopLocation(String shopName, Player player)
